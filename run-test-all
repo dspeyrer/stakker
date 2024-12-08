@@ -1,7 +1,0 @@
-#!/bin/bash
-
-./run-feature-combinations | while read FEATURES
-do
-    echo === $FEATURES
-    cargo test $FEATURES || exit 1
-done
