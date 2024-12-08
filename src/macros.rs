@@ -115,9 +115,8 @@ macro_rules! indices {
 macro_rules! actor {
     ($core:expr, $type:ident :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
         let notify = $notify;
-        let parid = $core.access_log_id();
         let core = $core.access_core();
-        let actor = $crate::ActorOwn::<$type>::new(core, notify, parid);
+        let actor = $crate::ActorOwn::<$type>::new(core, notify);
         $crate::call!([actor], <$type>::$init($($x),*));
         actor
     }};
@@ -160,9 +159,8 @@ macro_rules! actor {
 macro_rules! actor_new {
     ($core:expr, $type:ty, $notify:expr) => {{
         let notify = $notify;
-        let parid = $core.access_log_id();
         let core = $core.access_core();
-        $crate::ActorOwn::<$type>::new(core, notify, parid) // Expecting Cx, Core or Stakker ref
+        $crate::ActorOwn::<$type>::new(core, notify) // Expecting Cx, Core or Stakker ref
     }};
 }
 

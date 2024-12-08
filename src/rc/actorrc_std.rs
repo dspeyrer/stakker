@@ -3,7 +3,7 @@ use crate::actor::{Prep, State};
 use crate::cell::cell::{ActorCell, ActorCellOwner};
 use crate::queue::FnOnceQueue;
 use crate::rc::count::CountAndState;
-use crate::{Core, Deferrer, LogID, Ret, Stakker, StopCause};
+use crate::{Core, Deferrer, Ret, Stakker, StopCause};
 use std::cell::Cell;
 use std::mem;
 use std::rc::Rc;
@@ -16,8 +16,6 @@ struct ActorBox<A> {
     strong: Cell<CountAndState>,          // 8
     notify: Cell<Option<Ret<StopCause>>>, // 16
     deferrer: Deferrer,                   // 0 or 8
-    #[cfg(feature = "logger")]
-    id: LogID,
     inner: ActorCell<Inner<A>>, // 8 + A
 }
 
@@ -30,27 +28,15 @@ enum Inner<A> {
 pub(crate) struct ActorRc<A: 'static>(Rc<ActorBox<A>>);
 
 impl<A> ActorRc<A> {
-    pub fn new(core: &mut Core, notify: Option<Ret<StopCause>>, _parent_id: LogID) -> Self {
+    pub fn new(core: &mut Core, notify: Option<Ret<StopCause>>) -> Self {
         Self(Rc::new(ActorBox {
             strong: Cell::new(CountAndState::new()),
             notify: Cell::new(notify),
-            #[cfg(feature = "logger")]
-            id: core.log_span_open(std::any::type_name::<A>(), _parent_id, |_| {}),
             inner: core.actor_maker.cell(Inner::Prep(Prep {
                 queue: FnOnceQueue::new(),
             })),
             deferrer: core.deferrer(),
         }))
-    }
-
-    #[inline]
-    pub fn id(&self) -> LogID {
-        #[cfg(feature = "logger")]
-        {
-            self.0.id
-        }
-        #[cfg(not(feature = "logger"))]
-        0
     }
 
     #[inline]

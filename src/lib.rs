@@ -473,7 +473,6 @@
 // output go via a Fwd
 
 pub use crate::core::{Core, Stakker};
-pub use crate::log::{LogFilter, LogID, LogLevel, LogLevelError, LogRecord, LogVisitor};
 pub use actor::{Actor, ActorOwn, ActorOwnAnon, ActorOwnSlab, Cx, StopCause};
 pub use deferrer::Deferrer;
 pub use fwd::Fwd;
@@ -516,7 +515,6 @@ static_assertions::assert_impl_all!(MinTimerKey: Copy, Clone);
 mod actor;
 mod core;
 mod fwd;
-mod log;
 mod macros;
 mod ret;
 mod share;

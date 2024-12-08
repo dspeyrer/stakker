@@ -50,8 +50,5 @@ inline-deferrer = []
 # Enable inter-thread operations: Waker, PipedThread
 inter-thread = []
 
-# Enable core logger support (Stakker::set_logger())
-logger = []
-
 # Ignored for backwards-compatibility.  `anymap` is now always enabled
 anymap = []

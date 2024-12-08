@@ -1,6 +1,6 @@
 use crate::queue::FnOnceQueue;
 use crate::rc::ActorRc;
-use crate::{ret, ret_some_do, Core, Deferrer, LogID, Ret, Stakker};
+use crate::{ret, ret_some_do, Core, Deferrer, Ret, Stakker};
 use slab::Slab;
 use std::error::Error;
 use std::fmt;
@@ -39,9 +39,9 @@ impl<A: 'static> ActorOwn<A> {
     /// [`actor!`]: macro.actor.html
     /// [`actor_new!`]: macro.actor_new.html
     #[inline]
-    pub fn new(core: &mut Core, notify: Ret<StopCause>, parent_id: LogID) -> ActorOwn<A> {
+    pub fn new(core: &mut Core, notify: Ret<StopCause>) -> ActorOwn<A> {
         Self::construct(Actor {
-            rc: ActorRc::new(core, Some(notify), parent_id),
+            rc: ActorRc::new(core, Some(notify)),
         })
     }
 
@@ -377,31 +377,7 @@ impl<A> Actor<A> {
     // [`StopCause`] handler set up when the actor was created.
     fn terminate(&self, s: &mut Stakker, died: StopCause) {
         if let Some(notify) = self.rc.to_zombie(s) {
-            self.log_termination(s, &died);
             notify.ret(died);
-        }
-    }
-
-    fn log_termination(&self, core: &mut Core, died: &StopCause) {
-        if cfg!(feature = "logger") {
-            match died {
-                StopCause::Stopped => core.log_span_close(self.id(), format_args!(""), |_| {}),
-                StopCause::Failed(ref e) => {
-                    core.log_span_close(self.id(), format_args!("{}", e), |out| {
-                        out.kv_null(Some("failed"))
-                    })
-                }
-                StopCause::Killed(ref e) => {
-                    core.log_span_close(self.id(), format_args!("{}", e), |out| {
-                        out.kv_null(Some("killed"))
-                    })
-                }
-                StopCause::Dropped => core.log_span_close(self.id(), format_args!(""), |out| {
-                    out.kv_null(Some("dropped"))
-                }),
-                StopCause::Lost => core
-                    .log_span_close(self.id(), format_args!(""), |out| out.kv_null(Some("lost"))),
-            };
         }
     }
 
@@ -463,13 +439,6 @@ impl<A> Actor<A> {
         }
     }
 
-    /// Get the logging-ID of this actor.  If the **logger** feature
-    /// isn't enabled, returns 0.
-    #[inline]
-    pub fn id(&self) -> LogID {
-        self.rc.id()
-    }
-
     /// This may be used to submit items to the [`Deferrer`] main
     /// queue from a drop handler, without needing a [`Core`]
     /// reference.
@@ -495,13 +464,6 @@ impl<A> Actor<A> {
     #[inline]
     pub fn access_actor(&self) -> &Self {
         self
-    }
-
-    /// Used in macros to get the actor's logging-ID.  If the
-    /// **logger** feature isn't enabled, returns 0.
-    #[inline]
-    pub fn access_log_id(&self) -> LogID {
-        self.rc.id()
     }
 }
 
@@ -606,14 +568,7 @@ impl<'a, A> Cx<'a, A> {
     #[inline]
     pub fn this(&self) -> &Actor<A> {
         self.this
-    }
-
-    /// Get the logging-ID of the current actor.  If the **logger** feature
-    /// isn't enabled, returns 0.
-    #[inline]
-    pub fn id(&self) -> LogID {
-        self.this.id()
-    }
+	}
 
     /// Indicate successful termination of the actor.  As soon as the
     /// currently-running actor call finishes, the actor will be
@@ -685,13 +640,6 @@ impl<'a, A> Cx<'a, A> {
     #[inline]
     pub fn access_actor(&self) -> &Actor<A> {
         self.this
-    }
-
-    /// Used in macros to get the actor's logging-ID.  If the
-    /// **logger** feature isn't enabled, returns 0.
-    #[inline]
-    pub fn access_log_id(&self) -> LogID {
-        self.this.id()
     }
 }
 
@@ -794,7 +742,6 @@ impl<T: 'static> ActorOwnSlab<T> {
     ) -> Actor<T> {
         let vacant = self.slab.vacant_entry();
         let key = vacant.key();
-        let parid = parent.id();
         let actorown = ActorOwn::new(
             core,
             ret_some_do!(move |cause| {
@@ -806,7 +753,6 @@ impl<T: 'static> ActorOwnSlab<T> {
                 });
                 ret!([notify], cause);
             }),
-            parid,
         );
         let actor = actorown.clone();
         vacant.insert(actorown);
