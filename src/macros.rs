@@ -86,23 +86,6 @@ macro_rules! indices {
     { std::compile_error!("Too many arguments in call"); }
 }
 
-// Used to insert empty function calls in test mode which let us test
-// coverage of the macro branches
-#[cfg(test)]
-#[doc(hidden)]
-#[macro_export]
-macro_rules! COVERAGE {
-    ($name:ident) => {
-        $crate::test::macro_coverage::$name();
-    };
-}
-#[cfg(not(test))]
-#[doc(hidden)]
-#[macro_export]
-macro_rules! COVERAGE {
-    ($name:ident) => {};
-}
-
 /// Create a new actor and initialise it
 ///
 /// ```ignore
@@ -131,7 +114,6 @@ macro_rules! COVERAGE {
 #[macro_export]
 macro_rules! actor {
     ($core:expr, $type:ident :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        $crate::COVERAGE!(actor_0);
         let notify = $notify;
         let parid = $core.access_log_id();
         let core = $core.access_core();
@@ -140,7 +122,6 @@ macro_rules! actor {
         actor
     }};
     ($core:expr, <$type:ty> :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        $crate::COVERAGE!(actor_1);
         let notify = $notify;
         let parid = $core.access_log_id();
         let core = $core.access_core();
@@ -178,7 +159,6 @@ macro_rules! actor {
 #[macro_export]
 macro_rules! actor_new {
     ($core:expr, $type:ty, $notify:expr) => {{
-        $crate::COVERAGE!(actor_new);
         let notify = $notify;
         let parid = $core.access_log_id();
         let core = $core.access_core();
@@ -258,7 +238,6 @@ macro_rules! actor_new {
 #[macro_export]
 macro_rules! actor_of_trait {
     ($core:expr, $trait:ident, $type:ident :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        $crate::COVERAGE!(actor_2);
         let notify = $notify;
         let parid = $core.access_log_id();
         let core = $core.access_core();
@@ -267,7 +246,6 @@ macro_rules! actor_of_trait {
         actor
     }};
     ($core:expr, $trait:ident, <$type:ty> :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        $crate::COVERAGE!(actor_3);
         let notify = $notify;
         let parid = $core.access_log_id();
         let core = $core.access_core();
@@ -313,19 +291,15 @@ macro_rules! actor_of_trait {
 #[macro_export]
 macro_rules! actor_in_slab {
     ($self:ident.$children:ident, $cx:expr, $type:ident :: $init:ident($($x:expr),* $(,)? )) => {{
-        $crate::COVERAGE!(actor_in_slab_0);
         $crate::actor_in_slab!($self.$children, $cx, <$type>::$init($($x),*), $crate::Ret::new(|_| {}))
     }};
     ($self:ident.$children:ident, $cx:expr, <$type:ty> :: $init:ident($($x:expr),* $(,)? )) => {{
-        $crate::COVERAGE!(actor_in_slab_1);
         $crate::actor_in_slab!($self.$children, $cx, <$type>::$init($($x),*), $crate::Ret::new(|_| {}))
     }};
     ($self:ident.$children:ident, $cx:expr, $type:ident :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        $crate::COVERAGE!(actor_in_slab_2);
         $crate::actor_in_slab!($self.$children, $cx, <$type>::$init($($x),*), $notify)
     }};
     ($self:ident.$children:ident, $cx:expr, <$type:ty> :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        $crate::COVERAGE!(actor_in_slab_3);
         let notify = $notify;
         let parent = $cx.this().clone();
         let core = $cx.access_core();
@@ -360,7 +334,6 @@ macro_rules! actor_in_slab {
 #[macro_export]
 macro_rules! query {
     ([$actor:expr, $stakker:expr], $method:ident( $($x:expr),* $(,)? )) => {{
-        $crate::COVERAGE!(query_0);
         $actor.query($stakker, |this, cx| this.$method(cx, $($x),*))
     }}
 }
@@ -372,7 +345,6 @@ macro_rules! generic_call {
     // Closures
     ($handler:ident $hargs:tt $access:ident;
      [$cx:expr], |$this:pat_param, $cxid:pat_param| $body:expr) => {{
-         $crate::COVERAGE!(generic_call_0);
          let cb = move |$this: &mut Self, $cxid: &mut $crate::Cx<'_, Self>| $body;
          let cx: &mut $crate::Cx<'_, Self> = $cx;  // Expecting Cx<Self> ref
          let this = cx.this().clone();
@@ -381,7 +353,6 @@ macro_rules! generic_call {
      }};
     ($handler:ident $hargs:tt $access:ident;
      [$core:expr], |$stakker:pat_param| $body:expr) => {{
-         $crate::COVERAGE!(generic_call_1);
          let core = $core.$access();  // Expecting Core, Cx or Stakker ref
          let cb = move |$stakker : &mut $crate::Stakker| $body;
          $crate::$handler!($hargs core; cb)
@@ -398,7 +369,6 @@ macro_rules! generic_call {
      }};
     ($handler:ident $hargs:tt $access:ident;
      [$actor:expr, $core:expr], $method:ident ( $($x:expr),* $(,)? )) => {{
-         $crate::COVERAGE!(generic_call_2);
          let actor = $actor.access_actor().clone();  // Expecting Actor or Cx ref
          let _args = ( $($x,)* );  // This must be before access borrow
          let access = $core.$access();
@@ -406,7 +376,6 @@ macro_rules! generic_call {
      }};
     ($handler:ident $hargs:tt $access:ident;
      [$actor:expr, $core:expr], $type:ident :: $method:ident ( $($x:expr),* $(,)? )) => {{
-         $crate::COVERAGE!(generic_call_3);
          let actor = $actor.access_actor().clone();  // Expecting Actor or Cx ref
          let _args = ( $($x,)* );  // This must be before access borrow
          let access = $core.$access();
@@ -414,7 +383,6 @@ macro_rules! generic_call {
      }};
     ($handler:ident $hargs:tt $access:ident;
      [$actor:expr, $core:expr], < $type:ty > :: $method:ident ( $($x:expr),* $(,)? )) => {{
-         $crate::COVERAGE!(generic_call_4);
          let actor = $actor.access_actor().clone();  // Expecting Actor or Cx ref
          let _args = ( $($x,)* );  // This must be before access borrow
          let access = $core.$access();
@@ -523,7 +491,6 @@ macro_rules! generic_call_prep {
 #[macro_export]
 macro_rules! call {
     ( $($x:tt)+ ) => {{
-        $crate::COVERAGE!(call_0);
         $crate::generic_call!(call_aux () access_deferrer; $($x)+);
     }};
 }
@@ -531,7 +498,6 @@ macro_rules! call {
 #[macro_export]
 macro_rules! call_aux {
     (() $defer:ident; $cb:expr) => {{
-        $crate::COVERAGE!(call_1);
         $defer.defer($cb);
     }};
 }
@@ -585,7 +551,6 @@ macro_rules! call_aux {
 #[macro_export]
 macro_rules! lazy {
     ( $($x:tt)+ ) => {{
-        $crate::COVERAGE!(lazy_0);
         $crate::generic_call!(lazy_aux () access_core; $($x)+); // Error? Try [actor, core] form
     }};
 }
@@ -593,7 +558,6 @@ macro_rules! lazy {
 #[macro_export]
 macro_rules! lazy_aux {
     (() $core:ident; $cb:expr) => {{
-        $crate::COVERAGE!(lazy_1);
         $core.lazy($cb);
     }};
 }
@@ -617,7 +581,6 @@ macro_rules! lazy_aux {
 #[macro_export]
 macro_rules! idle {
     ( $($x:tt)+ ) => {{
-        $crate::COVERAGE!(idle_0);
         $crate::generic_call!(idle_aux () access_core; $($x)+); // Error? Try [actor, core] form
     }};
 }
@@ -625,7 +588,6 @@ macro_rules! idle {
 #[macro_export]
 macro_rules! idle_aux {
     (() $core:ident; $cb:expr) => {{
-        $crate::COVERAGE!(idle_1);
         $core.idle($cb);
     }};
 }
@@ -654,7 +616,6 @@ macro_rules! idle_aux {
 #[macro_export]
 macro_rules! after {
     ( $dur:expr, $($x:tt)+ ) => {{
-        $crate::COVERAGE!(after_0);
         let dur: Duration = $dur;
         $crate::generic_call!(after_aux (dur) access_core; $($x)+) // Error? Try [actor, core] form
     }};
@@ -663,7 +624,6 @@ macro_rules! after {
 #[macro_export]
 macro_rules! after_aux {
     (($dur:ident) $core:ident; $cb:expr) => {{
-        $crate::COVERAGE!(after_1);
         $core.after($dur, $cb)
     }};
 }
@@ -692,7 +652,6 @@ macro_rules! after_aux {
 #[macro_export]
 macro_rules! at {
     ( $inst:expr, $($x:tt)+ ) => {{
-        $crate::COVERAGE!(at_0);
         let inst: std::time::Instant = $inst;
         $crate::generic_call!(at_aux (inst) access_core; $($x)+) // Error? Try [actor, core] form
     }};
@@ -701,7 +660,6 @@ macro_rules! at {
 #[macro_export]
 macro_rules! at_aux {
     (($inst:ident) $core:ident; $cb:expr) => {{
-        $crate::COVERAGE!(at_1);
         $core.timer_add($inst, $cb)
     }};
 }
@@ -743,7 +701,6 @@ macro_rules! at_aux {
 #[macro_export]
 macro_rules! timer_max {
     ( $var:expr, $inst:expr, $($x:tt)+ ) => {{
-        $crate::COVERAGE!(timer_max_0);
         let var: &mut $crate::MaxTimerKey = $var;
         let inst: std::time::Instant = $inst;
         $crate::generic_call!(timer_max_aux (var, inst) access_core; $($x)+) // Error? Try [actor, core] form
@@ -753,7 +710,6 @@ macro_rules! timer_max {
 #[macro_export]
 macro_rules! timer_max_aux {
     (($var:ident, $inst:ident) $core:ident; $cb:expr) => {{
-        $crate::COVERAGE!(timer_max_1);
         if !$core.timer_max_upd(*$var, $inst) {
             *$var = $core.timer_max_add($inst, $cb);
         }
@@ -797,7 +753,6 @@ macro_rules! timer_max_aux {
 #[macro_export]
 macro_rules! timer_min {
     ( $var:expr, $inst:expr, $($x:tt)+ ) => {{
-        $crate::COVERAGE!(timer_min_0);
         let var: &mut $crate::MinTimerKey = $var;
         let inst: std::time::Instant = $inst;
         $crate::generic_call!(timer_min_aux (var, inst) access_core; $($x)+) // Error? Try [actor, core] form
@@ -807,7 +762,6 @@ macro_rules! timer_min {
 #[macro_export]
 macro_rules! timer_min_aux {
     (($var:ident, $inst:ident) $core:ident; $cb:expr) => {{
-        $crate::COVERAGE!(timer_min_1);
         if !$core.timer_min_upd(*$var, $inst) {
             *$var = $core.timer_min_add($inst, $cb);
         }
@@ -830,11 +784,9 @@ macro_rules! fwd {
     // A single argument isn't passed as a tuple, so has special
     // handling.
     ([ $fwd:expr ], $arg:expr) => {{
-        $crate::COVERAGE!(fwd_0);
         $fwd.fwd($arg);
     }};
     ([ $fwd:expr ] $(, $arg:expr)*) => {{
-        $crate::COVERAGE!(fwd_1);
         $fwd.fwd(( $($arg ,)* ));
     }};
 }
@@ -856,11 +808,9 @@ macro_rules! ret {
     // A single argument isn't passed as a tuple, so has special
     // handling.
     ([ $ret:expr ], $arg:expr) => {{
-        $crate::COVERAGE!(ret_0);
         $ret.ret($arg);
     }};
     ([ $ret:expr ] $(, $arg:expr)*) => {{
-        $crate::COVERAGE!(ret_1);
         $ret.ret(( $($arg ,)* ));
     }};
 }
@@ -871,26 +821,22 @@ macro_rules! ret {
 macro_rules! generic_fwd {
     // Calling actors
     ($handler:ident; [$actor:expr], $method:ident ( $($x:expr),* ) as ( $($t:ty),* )) => {{
-        $crate::COVERAGE!(generic_fwd_0);
         let actor = $actor.access_actor().clone();  // Expecting Actor or Cx ref
         let _args = ( $($x,)* );
         $crate::indices!([$(($x))*] [$(($t))*] generic_fwd_ready $handler actor _args ($($t,)*) $method)
     }};
     ($handler:ident; [$actor:expr], $type:ident::$method:ident ( $($x:expr),* ) as ( $($t:ty),* )) => {{
-        $crate::COVERAGE!(generic_fwd_1);
         let actor = $actor.access_actor().clone();  // Expecting Actor or Cx ref
         let _args = ( $($x,)* );
         $crate::indices!([$(($x))*] [$(($t))*] generic_fwd_prep $handler actor _args ($($t,)*) <$type> $method)
     }};
     ($handler:ident; [$actor:expr], <$type:ty>::$method:ident ( $($x:expr),* ) as ( $($t:ty),* )) => {{
-        $crate::COVERAGE!(generic_fwd_2);
         let actor = $actor.access_actor().clone();  // Expecting Actor or Cx ref
         let _args = ( $($x,)* );
         $crate::indices!([$(($x))*] [$(($t))*] generic_fwd_prep $handler actor _args ($($t,)*) <$type> $method)
     }};
     // Calling closures
     ($handler:ident; [$cx:expr], |$this:pat_param, $cxid:pat_param, $arg:ident : $t:ty| $($body:tt)+) => {{
-        $crate::COVERAGE!(generic_fwd_3);
         let cx: &mut $crate::Cx<'_, _> = $cx;  // Expecting Cx ref
         let actor = cx.this().clone();
         $crate::$handler!(ready actor;
@@ -898,7 +844,6 @@ macro_rules! generic_fwd {
                            std::compile_error!("`ret_to!` with a closure requires a single Option argument"))
     }};
     ($handler:ident; [$cx:expr], |$this:pat_param, $cxid:pat_param $(, $arg:ident : $t:ty)*| $($body:tt)+) => {{
-        $crate::COVERAGE!(generic_fwd_4);
         let cx: &mut $crate::Cx<'_, _> = $cx;  // Expecting Cx ref
         let actor = cx.this().clone();
         $crate::$handler!(ready actor;
@@ -913,13 +858,11 @@ macro_rules! generic_fwd {
 #[macro_export]
 macro_rules! generic_fwd_ready {
     ($handler:ident $actor:ident $args:ident ($t:ty,) $method:ident [$($xi:tt)*] [$($ti:tt)*]) => {{
-        $crate::COVERAGE!(generic_fwd_5);
         $crate::$handler!(ready $actor;
                            move |a, cx, m: $t| a.$method(cx $(, $args.$xi)* , m);
                            move |a, cx, m: Option<$t>| a.$method(cx $(, $args.$xi)* , m))
     }};
     ($handler:ident $actor:ident $args:ident ($($t:ty,)*) $method:ident [$($xi:tt)*] [$($ti:tt)*]) => {{
-        $crate::COVERAGE!(generic_fwd_6);
         $crate::$handler!(ready $actor;
                            move |a, cx, _m: ($($t,)*)| a.$method(cx $(, $args.$xi)* $(, _m.$ti)*);
                            move |a, cx, m: Option<($($t,)*)>| a.$method(cx $(, $args.$xi)*, m))
@@ -929,13 +872,11 @@ macro_rules! generic_fwd_ready {
 #[macro_export]
 macro_rules! generic_fwd_prep {
     ($handler:ident $actor:ident $args:ident ($t:ty,) <$atyp:ty> $method:ident [$($xi:tt)*] [$($ti:tt)*]) => {{
-        $crate::COVERAGE!(generic_fwd_7);
         $crate::$handler!(prep $actor;
                            move |cx, m: $t| <$atyp>::$method(cx $(, $args.$xi)* , m);
                            move |cx, m: Option<$t>| <$atyp>::$method(cx $(, $args.$xi)* , m))
     }};
     ($handler:ident $actor:ident $args:ident ($($t:ty,)*) <$atyp:ty> $method:ident [$($xi:tt)*] [$($ti:tt)*]) => {{
-        $crate::COVERAGE!(generic_fwd_8);
         $crate::$handler!(prep $actor;
                            move |cx, _m: ($($t,)*)| <$atyp>::$method(cx $(, $args.$xi)* $(, _m.$ti)*);
                            move |cx, m: Option<($($t,)*)>| <$atyp>::$method(cx $(, $args.$xi)*, m))
@@ -985,7 +926,6 @@ macro_rules! generic_fwd_prep {
 #[macro_export]
 macro_rules! fwd_to {
     ($($x:tt)*) => {{
-        $crate::COVERAGE!(fwd_to_0);
         $crate::generic_fwd!(fwd_to_aux; $($x)*)
     }}
 }
@@ -993,11 +933,9 @@ macro_rules! fwd_to {
 #[macro_export]
 macro_rules! fwd_to_aux {
     (ready $actor:ident; $cb:expr; $cb2:expr) => {{
-        $crate::COVERAGE!(fwd_to_1);
         $crate::Fwd::to_actor($actor, $cb)
     }};
     (prep $actor:ident; $cb:expr; $cb2:expr) => {{
-        $crate::COVERAGE!(fwd_to_2);
         $crate::Fwd::to_actor_prep($actor, $cb)
     }};
 }
@@ -1017,7 +955,6 @@ macro_rules! fwd_to_aux {
 #[macro_export]
 macro_rules! fwd_panic {
     ($arg:expr) => {{
-        $crate::COVERAGE!(fwd_panic_0);
         $crate::Fwd::panic($arg)
     }};
 }
@@ -1043,7 +980,6 @@ macro_rules! fwd_panic {
 #[macro_export]
 macro_rules! fwd_do {
     ($cb:expr) => {{
-        $crate::COVERAGE!(fwd_do_0);
         $crate::Fwd::new($cb)
     }};
 }
@@ -1061,7 +997,6 @@ macro_rules! fwd_do {
 #[macro_export]
 macro_rules! fwd_nop {
     () => {{
-        $crate::COVERAGE!(fwd_nop_0);
         $crate::Fwd::new(|_| {})
     }};
 }
@@ -1100,7 +1035,6 @@ macro_rules! fwd_nop {
 #[macro_export]
 macro_rules! ret_to {
     ([$cx:expr], |$this:pat_param, $cxid:pat_param, $arg:ident : Option<$t:ty>| $($body:tt)+) => {{
-        $crate::COVERAGE!(ret_to_0);
         let cx: &mut $crate::Cx<'_, _> = $cx;  // Expecting Cx ref
         let actor = cx.this().clone();
         $crate::Ret::to_actor(actor, move |$this, $cxid, $arg: Option<$t>| $($body)*)
@@ -1111,7 +1045,6 @@ macro_rules! ret_to {
     // Closures not matching above will get caught below, giving a
     // compilation error
     ($($x:tt)*) => {{
-        $crate::COVERAGE!(ret_to_1);
         $crate::generic_fwd!(ret_to_aux; $($x)*)
     }}
 }
@@ -1119,11 +1052,9 @@ macro_rules! ret_to {
 #[macro_export]
 macro_rules! ret_to_aux {
     (ready $actor:ident; $cb:expr; $cb2:expr) => {{
-        $crate::COVERAGE!(ret_to_2);
         $crate::Ret::to_actor($actor, $cb2)
     }};
     (prep $actor:ident; $cb:expr; $cb2:expr) => {{
-        $crate::COVERAGE!(ret_to_3);
         $crate::Ret::to_actor_prep($actor, $cb2)
     }};
 }
@@ -1151,7 +1082,6 @@ macro_rules! ret_to_aux {
 #[macro_export]
 macro_rules! ret_some_to {
     ($($x:tt)*) => {{
-        $crate::COVERAGE!(ret_some_to_0);
         $crate::generic_fwd!(ret_some_to_aux; $($x)*)
     }}
 }
@@ -1159,11 +1089,9 @@ macro_rules! ret_some_to {
 #[macro_export]
 macro_rules! ret_some_to_aux {
     (ready $actor:ident; $cb:expr; $cb2:expr) => {{
-        $crate::COVERAGE!(ret_some_to_1);
         $crate::Ret::some_to_actor($actor, $cb)
     }};
     (prep $actor:ident; $cb:expr; $cb2:expr) => {{
-        $crate::COVERAGE!(ret_some_to_2);
         $crate::Ret::some_to_actor_prep($actor, $cb)
     }};
 }
@@ -1189,7 +1117,6 @@ macro_rules! ret_some_to_aux {
 #[macro_export]
 macro_rules! ret_do {
     ($cb:expr) => {{
-        $crate::COVERAGE!(ret_do_0);
         $crate::Ret::new($cb)
     }};
 }
@@ -1219,7 +1146,6 @@ macro_rules! ret_do {
 #[macro_export]
 macro_rules! ret_some_do {
     ($cb:expr) => {{
-        $crate::COVERAGE!(ret_some_do_0);
         let cb = $cb;
         $crate::Ret::new(move |m| {
             if let Some(m) = m {
@@ -1245,7 +1171,6 @@ macro_rules! ret_some_do {
 #[macro_export]
 macro_rules! ret_panic {
     ($arg:expr) => {{
-        $crate::COVERAGE!(ret_panic_0);
         $crate::Ret::panic($arg)
     }};
 }
@@ -1263,7 +1188,6 @@ macro_rules! ret_panic {
 #[macro_export]
 macro_rules! ret_nop {
     () => {{
-        $crate::COVERAGE!(ret_nop_0);
         $crate::Ret::new(|_| {})
     }};
 }
@@ -1287,7 +1211,6 @@ macro_rules! ret_nop {
 #[macro_export]
 macro_rules! ret_shutdown {
     ($core:expr) => {{
-        $crate::COVERAGE!(ret_shutdown_0);
         let core = $core.access_core();
         let deferrer = core.deferrer();
         $crate::Ret::new(move |m| {
@@ -1342,20 +1265,17 @@ macro_rules! ret_shutdown {
 #[macro_export]
 macro_rules! ret_fail {
     ($cx:expr, $msg:literal) => {{
-        $crate::COVERAGE!(ret_fail_0);
         let cx: &mut $crate::Cx<'_, _> = $cx;
         let actor = cx.this().clone();
         $crate::Ret::to_actor(actor, move |_, cx, _| cx.fail_str($msg))
     }};
     ($cx:expr, $fmt:literal $(, $arg:expr)*) => {{
-        $crate::COVERAGE!(ret_fail_1);
         let message = format!($fmt $(, $arg)*);
         let cx: &mut $crate::Cx<'_, _> = $cx;
         let actor = cx.this().clone();
         $crate::Ret::to_actor(actor, move |_, cx, _| cx.fail_string(message))
     }};
     ($cx:expr, $error:expr) => {{
-        $crate::COVERAGE!(ret_fail_2);
         let error = $error;
         let cx: &mut $crate::Cx<'_, _> = $cx;
         let actor = cx.this().clone();
@@ -1405,7 +1325,6 @@ macro_rules! ret_fail {
 #[macro_export]
 macro_rules! ret_failthru {
     ($cx:expr, $msg:literal) => {{
-        $crate::COVERAGE!(ret_failthru_0);
         let cx: &mut $crate::Cx<'_, _> = $cx;
         let actor = cx.this().clone();
         $crate::Ret::some_to_actor(actor, move |_, cx, m: StopCause| {
@@ -1415,7 +1334,6 @@ macro_rules! ret_failthru {
         })
     }};
     ($cx:expr, $fmt:literal $(, $arg:expr)*) => {{
-        $crate::COVERAGE!(ret_failthru_1);
         let message = format!($fmt $(, $arg)*);
         let cx: &mut $crate::Cx<'_, _> = $cx;
         let actor = cx.this().clone();
@@ -1426,7 +1344,6 @@ macro_rules! ret_failthru {
         })
     }};
     ($cx:expr, $error:expr) => {{
-        $crate::COVERAGE!(ret_failthru_2);
         let error = $error;
         let cx: &mut $crate::Cx<'_, _> = $cx;
         let actor = cx.this().clone();
@@ -1464,15 +1381,12 @@ macro_rules! ret_failthru {
 #[macro_export]
 macro_rules! fail {
     ($cx:expr, $msg:literal) => {{
-        $crate::COVERAGE!(fail_0);
         $cx.fail_str($msg);
     }};
     ($cx:expr, $fmt:literal $(, $arg:expr)*) => {{
-        $crate::COVERAGE!(fail_1);
         $cx.fail_string(format!($fmt $(, $arg)*));
     }};
     ($cx:expr, $error:expr) => {{
-        $crate::COVERAGE!(fail_2);
         $cx.fail($error);
     }};
 }
@@ -1498,7 +1412,6 @@ macro_rules! fail {
 #[macro_export]
 macro_rules! stop {
     ($cx:expr) => {{
-        $crate::COVERAGE!(stop_0);
         $cx.stop();
     }};
 }
@@ -1528,18 +1441,15 @@ macro_rules! stop {
 #[macro_export]
 macro_rules! kill {
     ($actor:expr, $msg:literal) => {{
-        $crate::COVERAGE!(kill_0);
         let actor: $crate::ActorOwn<_> = $actor.owned();
         $actor.defer(move |s| actor.kill_str(s, $msg));
     }};
     ($actor:expr, $fmt:literal $(, $arg:expr)*) => {{
-        $crate::COVERAGE!(kill_1);
         let actor: $crate::ActorOwn<_> = $actor.owned();
         let msg = format!($fmt $(, $arg)*);
         $actor.defer(move |s| actor.kill_string(s, msg));
     }};
     ($actor:expr, $error:expr) => {{
-        $crate::COVERAGE!(kill_2);
         let actor: $crate::ActorOwn<_> = $actor.owned();
         let error = $error;
         $actor.defer(move |s| actor.kill(s, error));

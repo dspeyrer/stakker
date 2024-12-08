@@ -274,12 +274,6 @@ impl Stakker {
             }
         }
     }
-
-    // For testing
-    #[cfg(all(test, feature = "inter-thread"))]
-    pub(crate) fn poll_waker_handler_count(&self) -> usize {
-        self.wake_handlers.handler_count()
-    }
 }
 
 impl Deref for Stakker {

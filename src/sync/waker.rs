@@ -183,12 +183,6 @@ impl WakeHandlers {
         }
         None
     }
-
-    /// Check the number of stored handlers (for testing)
-    #[cfg(test)]
-    pub(crate) fn handler_count(&self) -> usize {
-        self.slab.len()
-    }
 }
 
 // Dummy implementation used if feature "inter-thread" is disabled.

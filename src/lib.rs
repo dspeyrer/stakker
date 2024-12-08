@@ -524,9 +524,6 @@ pub mod sync;
 pub mod task;
 mod timers;
 
-#[cfg(test)]
-mod test;
-
 // Ref-counting selections
 #[cfg(not(feature = "no-unsafe"))]
 mod rc {
