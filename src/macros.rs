@@ -1135,34 +1135,3 @@ macro_rules! ret_nop {
         $crate::Ret::new(|_| {})
     }};
 }
-
-/// Create a [`Ret`] instance which shuts down the event loop
-///
-/// ```ignore
-/// ret_shutdown!(core);
-/// ```
-///
-/// This can be used as the notify handler on an actor to shut down
-/// the event loop once that actor terminates.  The reason for the
-/// actor's failure is passed through, and can be recovered after loop
-/// termination using [`Core::shutdown_reason`].  See also
-/// [`Ret::new`] and [`Core::shutdown`].
-///
-/// [`Core::shutdown_reason`]: struct.Core.html#method.shutdown_reason
-/// [`Core::shutdown`]: struct.Core.html#method.shutdown
-/// [`Ret::new`]: struct.Ret.html#method.new
-/// [`Ret`]: struct.Ret.html
-#[macro_export]
-macro_rules! ret_shutdown {
-    ($core:expr) => {{
-        let core = $core.access_core();
-        let deferrer = core.deferrer();
-        $crate::Ret::new(move |m| {
-            if let Some(cause) = m {
-                deferrer.defer(|s| s.shutdown(cause));
-            } else {
-                deferrer.defer(|s| s.shutdown($crate::StopCause::Dropped));
-            }
-        })
-    }};
-}

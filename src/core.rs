@@ -4,7 +4,7 @@ use crate::queue::FnOnceQueue;
 use crate::timers::Timers;
 use crate::{
     Deferrer, FixedTimerKey, MaxTimerKey,
-    MinTimerKey, Share, StopCause,
+    MinTimerKey, Share,
 };
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, VecDeque};
@@ -216,7 +216,6 @@ pub struct Core {
     #[allow(clippy::type_complexity)]
     idle_queue: VecDeque<Box<dyn FnOnce(&mut Stakker) + 'static>>,
     timers: Timers<Stakker>,
-    shutdown: Option<StopCause>,
     pub(crate) sharecell_owner: ShareCellOwner,
     pub(crate) actor_maker: ActorCellMaker,
     anymap: HashMap<TypeId, Box<dyn Any>>,
@@ -241,7 +240,6 @@ impl Core {
             lazy_queue: FnOnceQueue::new(),
             idle_queue: VecDeque::new(),
             timers: Timers::new(now),
-            shutdown: None,
             sharecell_owner: new_share_cell_owner(),
             actor_maker,
             anymap: HashMap::new(),
@@ -533,39 +531,7 @@ impl Core {
             .cloned()
     }
 
-    /// Request that the event loop terminate.  For this to work, the
-    /// event loop must check [`Core::not_shutdown`] each time through
-    /// the loop.  See also the [`ret_shutdown!`] macro which can be
-    /// used as the [`StopCause`] handler for an actor, to shut down
-    /// the event loop when that actor terminates.  The event loop
-    /// code can obtain the [`StopCause`] using
-    /// [`Core::shutdown_reason`].
-    ///
-    /// [`Core::not_shutdown`]: struct.Core.html#method.not_shutdown
-    /// [`Core::shutdown_reason`]: struct.Core.html#method.shutdown_reason
-    /// [`StopCause`]: enum.StopCause.html
-    /// [`ret_shutdown!`]: macro.ret_shutdown.html
-    pub fn shutdown(&mut self, cause: StopCause) {
-        self.shutdown = Some(cause);
-    }
-
-    /// Should the event loop continue running?  Returns `true` if
-    /// there is no active shutdown in progress.
-    pub fn not_shutdown(&self) -> bool {
-        self.shutdown.is_none()
-    }
-
-    /// Get the reason for shutdown, if shutdown was requested.  After
-    /// calling this, the shutdown flag is cleared,
-    /// i.e. [`Core::not_shutdown`] will return `true` and the event
-    /// loop could continue to run.
-    ///
-    /// [`Core::not_shutdown`]: struct.Core.html#method.not_shutdown
-    pub fn shutdown_reason(&mut self) -> Option<StopCause> {
-        self.shutdown.take()
-    }
-
-    /// Get a new [`Deferrer`] instance which can be used to defer
+	/// Get a new [`Deferrer`] instance which can be used to defer
     /// calls to the main queue from contexts in the same thread which
     /// don't have access to [`Core`], for example drop handlers.
     ///
