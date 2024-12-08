@@ -1,4 +1,3 @@
-use crate::queue::FnOnceQueue;
 use crate::rc::ActorRc;
 use crate::{Core, Deferrer, Stakker};
 use std::ops::{Deref, DerefMut};
@@ -306,10 +305,6 @@ pub(crate) enum State {
     Zombie = 2,
 }
 
-pub(crate) struct Prep {
-    pub(crate) queue: FnOnceQueue<Stakker>,
-}
-
 impl<A> Actor<A> {
     /// Check whether the actor is a zombie.  Note that this call is
     /// less useful than it appears, since the actor may become a
@@ -365,9 +360,6 @@ impl<A> Actor<A> {
         if let Some(val) = self.rc.borrow_ready(&mut s.actor_owner) {
             let mut cx = Cx::new(&mut s.core, self);
             f(val, &mut cx);
-        } else if let Some(prep) = self.rc.borrow_prep(&mut s.actor_owner) {
-            let actor = self.clone();
-            prep.queue.push(move |s| actor.apply(s, f));
         }
     }
 

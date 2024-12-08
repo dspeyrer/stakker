@@ -1,7 +1,6 @@
 // Safe variant of actor: costs ~16 bytes more than minimum possible
-use crate::actor::{Prep, State};
+use crate::actor::State;
 use crate::cell::cell::{ActorCell, ActorCellOwner};
-use crate::queue::FnOnceQueue;
 use crate::rc::count::CountAndState;
 use crate::{Core, Deferrer, Stakker};
 use std::cell::Cell;
@@ -19,7 +18,7 @@ struct ActorBox<A> {
 }
 
 enum Inner<A> {
-    Prep(Prep),
+    Prep,
     Ready(A),
     Zombie,
 }
@@ -30,9 +29,7 @@ impl<A> ActorRc<A> {
     pub fn new(core: &mut Core) -> Self {
         Self(Rc::new(ActorBox {
             strong: Cell::new(CountAndState::new()),
-            inner: core.actor_maker.cell(Inner::Prep(Prep {
-                queue: FnOnceQueue::new(),
-            })),
+            inner: core.actor_maker.cell(Inner::Prep),
             deferrer: core.deferrer(),
         }))
     }
@@ -63,10 +60,9 @@ impl<A> ActorRc<A> {
     pub fn to_ready(&self, s: &mut Stakker, val: A) {
         let inner = s.actor_owner.rw(&self.0.inner);
         match mem::replace(inner, Inner::Ready(val)) {
-            Inner::Prep(mut prep) => {
+            Inner::Prep => {
                 self.strong()
                     .replace(self.strong().get().set_state(State::Ready));
-                prep.queue.execute(s);
             }
             Inner::Ready(_) => panic!("Actor::to_ready() called twice"),
             Inner::Zombie => *inner = Inner::Zombie,
@@ -80,12 +76,6 @@ impl<A> ActorRc<A> {
     pub fn borrow_ready<'a>(&'a self, o: &'a mut ActorCellOwner) -> Option<&'a mut A> {
         match o.rw(&self.0.inner) {
             Inner::Ready(ref mut val) => Some(val),
-            _ => None,
-        }
-    }
-    pub fn borrow_prep<'a>(&'a self, o: &'a mut ActorCellOwner) -> Option<&'a mut Prep> {
-        match o.rw(&self.0.inner) {
-            Inner::Prep(ref mut prep) => Some(prep),
             _ => None,
         }
     }
