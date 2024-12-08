@@ -1,5 +1,5 @@
 use crate::queue::FnOnceQueue;
-use crate::{task::Task, Stakker};
+use crate::Stakker;
 use std::cell::{Cell, RefCell};
 use std::mem;
 use std::rc::Rc;

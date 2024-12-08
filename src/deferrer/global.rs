@@ -1,5 +1,5 @@
 use crate::queue::FnOnceQueue;
-use crate::{task::Task, Stakker};
+use crate::Stakker;
 use std::marker::PhantomData;
 use std::mem;
 use std::mem::MaybeUninit;
@@ -24,10 +24,6 @@ static mut LOCKED_TO_THREAD: Option<ThreadId> = None;
 // assume that it is initialised without doing any checks, for
 // efficiency.
 static mut QUEUE: MaybeUninit<FnOnceQueue<Stakker>> = MaybeUninit::uninit();
-
-// TASK is only ever accessed by the thread registered in
-// LOCKED_TO_THREAD, which is guaranteed by the checks below.
-static mut TASK: Option<Task> = None;
 
 // Use *const to make it !Send and !Sync
 #[derive(Clone)]
@@ -76,16 +72,5 @@ impl DeferrerAux {
         unsafe {
             QUEUE.assume_init_mut().push(f);
         };
-    }
-
-    #[inline]
-    pub fn task_replace(&self, task: Option<Task>) -> Option<Task> {
-        // Safety: The running thread has exclusive access to TASK;
-        // see above.  The operation doesn't call into any method
-        // which might also attempt to access the same global.
-        //
-        // This used to be `&mut TASK`, but now we have to jump
-        // through some hoops.
-        unsafe { mem::replace(&mut *std::ptr::addr_of_mut!(TASK), task) }
     }
 }

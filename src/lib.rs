@@ -486,7 +486,6 @@ static_assertions::assert_not_impl_any!(Core: Send, Sync, Copy, Clone);
 static_assertions::assert_not_impl_any!(Cx<'_, u8>: Send, Sync, Copy, Clone);
 static_assertions::assert_not_impl_any!(Ret<u8>: Send, Sync, Copy, Clone);
 static_assertions::assert_not_impl_any!(Actor<u8>: Send, Sync, Copy);
-static_assertions::assert_not_impl_any!(task::Task: Send, Sync, Copy);
 static_assertions::assert_not_impl_any!(Deferrer: Send, Sync, Copy);
 static_assertions::assert_not_impl_any!(Share<u8>: Send, Sync, Copy);
 static_assertions::assert_not_impl_any!(Fwd<u8>: Send, Sync, Copy);
@@ -503,7 +502,6 @@ mod fwd;
 mod macros;
 mod ret;
 mod share;
-pub mod task;
 mod timers;
 
 // Ref-counting selections
