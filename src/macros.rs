@@ -115,48 +115,13 @@ macro_rules! indices {
 macro_rules! actor {
     ($core:expr, $type:ident :: $init:ident($($x:expr),* $(,)? )) => {{
         let core = $core.access_core();
-        let actor = $crate::ActorOwn::<$type>::new(core);
-        $crate::call!([actor], <$type>::$init($($x),*));
-        actor
+        $crate::ActorOwn::<$type>::new(core, |c| <$type>::$init(c $(, $x)*))
     }};
     ($core:expr, <$type:ty> :: $init:ident($($x:expr),* $(,)? )) => {{
         let core = $core.access_core();
-        let actor = $crate::ActorOwn::<$type>::new(core);
+        let actor = $crate::ActorOwn::<$type>::new(core, |c| );
         $crate::call!([actor], <$type>::$init($($x),*));
         actor
-    }};
-}
-
-/// Create a new actor
-///
-/// This may be used when creation and initialisation of the actor
-/// must be done separately, for example when two actors need to be
-/// initialised with [`Fwd`] instances pointing to each other.
-/// Otherwise see [`actor!`].
-///
-/// ```ignore
-/// let actor = actor_new!(core, Type, notify);
-/// call!([actor], Type::init(arg1, arg2...));
-/// ```
-///
-/// If the **logger** feature is enabled then an **Open** log-record
-/// is written for the new actor.  If the `core` argument is actually
-/// a [`Cx`] then the actor-ID of the actor that the [`Cx`] belongs to
-/// will be recorded as the parent actor.
-///
-/// An [`ActorOwn`] reference is returned.  Implemented using
-/// [`ActorOwn::new`].
-///
-/// [`ActorOwn::new`]: struct.ActorOwn.html#method.new
-/// [`ActorOwn`]: struct.ActorOwn.html
-/// [`Cx`]: struct.Cx.html
-/// [`Fwd`]: struct.Fwd.html
-/// [`actor!`]: macro.actor.html
-#[macro_export]
-macro_rules! actor_new {
-    ($core:expr, $type:ty) => {{
-        let core = $core.access_core();
-        $crate::ActorOwn::<$type>::new(core) // Expecting Cx, Core or Stakker ref
     }};
 }
 

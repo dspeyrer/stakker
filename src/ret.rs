@@ -81,23 +81,6 @@ impl<M> Ret<M> {
         })
     }
 
-    /// Create a [`Ret`] instance that queues calls to an actor whilst
-    /// in the **Prep** phase.  Once the actor is **Ready**, any
-    /// queued prep calls are dropped.
-    ///
-    /// [`Ret`]: struct.Ret.html
-    #[allow(clippy::wrong_self_convention)]
-    #[inline]
-    pub fn to_actor_prep<A: 'static>(
-        actor: Actor<A>,
-        f: impl FnOnce(&mut Cx<'_, A>, Option<M>) -> A + 'static,
-    ) -> Self {
-        Self::new(move |m| {
-            let actor2 = actor.clone();
-            actor.defer(move |s| actor2.apply_prep(s, move |cx| f(cx, m)));
-        })
-    }
-
     /// Create a [`Ret`] instance that queues a call to an actor if a
     /// value is returned, but not if the [`Ret`] instance is dropped.
     ///
@@ -111,25 +94,6 @@ impl<M> Ret<M> {
             if let Some(m) = m {
                 let actor2 = actor.clone();
                 actor.defer(move |s| actor2.apply(s, move |a, cx| f(a, cx, m)));
-            }
-        })
-    }
-
-    /// Create a [`Ret`] instance that queues calls for returned
-    /// values (but not if the [`Ret`] instance is dropped) to an
-    /// actor whilst in the **Prep** phase.  Once the actor is
-    /// **Ready**, any queued prep calls are dropped.
-    ///
-    /// [`Ret`]: struct.Ret.html
-    #[inline]
-    pub fn some_to_actor_prep<A: 'static>(
-        actor: Actor<A>,
-        f: impl FnOnce(&mut Cx<'_, A>, M) -> A + 'static,
-    ) -> Self {
-        Self::new(move |m| {
-            if let Some(m) = m {
-                let actor2 = actor.clone();
-                actor.defer(move |s| actor2.apply_prep(s, move |cx| f(cx, m)));
             }
         })
     }

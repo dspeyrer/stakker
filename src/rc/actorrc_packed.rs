@@ -9,12 +9,11 @@
 // harder (i.e. some people would prefer this one).
 
 use crate::cell::cell::{ActorCell, ActorCellOwner};
-use crate::rc::count::Count;
 use crate::rc::minrc::MinRc;
 use crate::{Core, Deferrer, Stakker};
 use static_assertions::const_assert;
 use std::cell::Cell;
-use std::mem::size_of;
+use std::mem::{size_of, MaybeUninit};
 
 // Memory overhead on 64-bit is around 40 to 64 + size-of-A.  We still
 // have the State enum info duplicated both inside and outside of
@@ -38,71 +37,74 @@ use std::mem::size_of;
 // harder since every actor might handle `notify` differently, or even
 // have it hardcoded.  So it is best that notify remains outside the
 // implementation of the actor.
-struct ActorBox<A> {
-    // 8, plus ref-counts outside: 8 or 16
-    strong: Cell<Count>,
-    // 0 or 8
-    deferrer: Deferrer,
-    // CellID(0 or 8) + Enum-determinant(8) + Data(max(24, A))  # 24 is for FnOnceQueue
-    inner: ActorCell<Option<A>>,
+pub(crate) struct ActorBox<A> {
+    pub strong: Cell<usize>,
+    pub deferrer: Deferrer,
+    pub inner: ActorCell<MaybeUninit<A>>,
 }
 
 const_assert!(size_of::<Deferrer>() <= size_of::<usize>());
 
-pub(crate) struct ActorRc<A: 'static>(MinRc<ActorBox<A>>);
+pub(crate) struct ActorRc<A: 'static>(pub(crate) MinRc<ActorBox<A>>);
 
 impl<A> ActorRc<A> {
     pub fn new(core: &mut Core) -> Self {
         Self(MinRc::new(ActorBox {
-            strong: Cell::new(Count::new()),
+            strong: Cell::new(0),
             deferrer: core.deferrer(),
-            inner: core.actor_maker.cell(None),
+            inner: core.actor_maker.cell(MaybeUninit::uninit()),
         }))
     }
 
     // Accessors for convenience
     #[inline]
-    fn strong(&self) -> &Cell<Count> {
+    fn strong(&self) -> &Cell<usize> {
         &self.0.inner().strong
     }
     #[inline]
-    fn inner(&self) -> &ActorCell<Option<A>> {
+    fn inner(&self) -> &ActorCell<MaybeUninit<A>> {
         &self.0.inner().inner
     }
     #[inline]
-    fn deferrer(&self) -> &Deferrer {
+    pub fn access_deferrer(&self) -> &Deferrer {
         &self.0.inner().deferrer
     }
 
     pub fn strong_inc(&self) {
-        self.strong().replace(self.strong().get().inc());
+        let cnt = self.strong();
+        cnt.set(cnt.get().saturating_add(1));
     }
     pub fn strong_dec(&self) -> bool {
-        let (count, went_to_zero) = self.strong().get().dec();
-        self.strong().replace(count);
-        went_to_zero
+        let cnt = self.strong();
+
+        if cnt.get() == 0 || cnt.get() == usize::MAX {
+            false
+        } else {
+            let val = cnt.get() - 1;
+            cnt.set(val);
+            val == 0
+        }
     }
 
     #[inline]
-    pub fn is_prep(&self, s: &Stakker) -> bool {
-        !self.strong().get().is_zero() && s.actor_owner.ro(self.inner()).is_none()
+    pub fn is_ready(&self) -> bool {
+        self.strong().get() != 0
     }
 
     pub fn to_ready(&self, s: &mut Stakker, val: A) {
-        *s.actor_owner.rw(self.inner()) = Some(val);
+        s.actor_owner.rw(self.inner()).write(val);
     }
 
-    pub fn to_zombie(&self, s: &mut Stakker) {
-        *s.actor_owner.rw(self.inner()) = None;
+    pub unsafe fn to_zombie(&self, s: &mut Stakker) {
+        s.actor_owner.rw(self.inner()).assume_init_drop();
     }
 
     pub fn borrow_ready<'a>(&'a self, o: &'a mut ActorCellOwner) -> Option<&'a mut A> {
-        o.rw(self.inner()).as_mut()
-    }
-
-    #[inline]
-    pub fn access_deferrer(&self) -> &Deferrer {
-        self.deferrer()
+        if self.is_ready() {
+            Some(unsafe { o.rw(self.inner()).assume_init_mut() })
+        } else {
+            None
+        }
     }
 }
 

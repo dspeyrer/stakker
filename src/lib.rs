@@ -505,20 +505,10 @@ mod share;
 mod timers;
 
 // Ref-counting selections
-#[cfg(not(feature = "no-unsafe"))]
 mod rc {
-    pub(crate) mod count;
     pub(crate) mod minrc;
-
     pub(crate) mod actorrc_packed;
     pub(crate) use actorrc_packed::ActorRc;
-}
-#[cfg(feature = "no-unsafe")]
-mod rc {
-    pub(crate) mod count;
-
-    pub(crate) mod actorrc_std;
-    pub(crate) use actorrc_std::ActorRc;
 }
 
 // Deferrer selection

@@ -16,30 +16,19 @@ pub struct ActorOwn<A: 'static> {
 }
 
 impl<A: 'static> ActorOwn<A> {
-    /// Create a new uninitialised actor of the given type.  This is
-    /// in the **Prep** state.  The reference can be cloned and passed
-    /// around and used to create [`Fwd`] or [`Ret`] instances.
-    /// However all calls to the actor will be delayed until the actor
-    /// moves into the **Ready** state.
-    ///
-    /// `notify` is the [`StopCause`] return, which is called when the
-    /// actor terminates.  `parent_id` is the logging-ID of the parent
-    /// actor if known, or else 0.
-    ///
-    /// See macros [`actor!`] and [`actor_new!`] for help with
-    /// creating and initialising actors.
-    ///
-    /// [`Fwd`]: struct.Fwd.html
-    /// [`Ret`]: struct.Ret.html
-    /// [`StopCause`]: enum.StopCause.html
-    /// [`actor!`]: macro.actor.html
-    /// [`actor_new!`]: macro.actor_new.html
-    #[inline]
-    pub fn new(core: &mut Core) -> ActorOwn<A> {
-        Self::construct(Actor {
-            rc: ActorRc::new(core),
-        })
-    }
+	pub fn new(core: &mut Core, f: impl FnOnce(&mut Cx<'_, A>) -> A) -> Self {
+		let mut actor: Actor<A> = Actor::new(core);
+
+		let mut cx = Cx::new(core, &actor);
+        let val = f(&mut cx);
+
+		unsafe {
+			let rcbox = actor.rc.0.ptr.as_mut();
+			rcbox.inner.inner.get_mut().write(val);
+		}
+
+        ActorOwn::construct(actor)
+	}
 
     fn construct(actor: Actor<A>) -> Self {
         actor.rc.strong_inc();
@@ -79,11 +68,17 @@ impl<A: 'static> DerefMut for ActorOwn<A> {
 impl<A: 'static> Drop for ActorOwn<A> {
     fn drop(&mut self) {
         let went_to_zero = self.actor.rc.strong_dec();
-        if went_to_zero {
-            let actor = self.actor.clone();
-            self.actor
-                .defer(move |s| actor.rc.to_zombie(s));
-        }
+        if !went_to_zero {
+			return;
+		}
+
+		let actor = self.actor.clone();
+
+		self.actor.defer(move |s| {
+			if !actor.rc.is_ready() {
+				unsafe { actor.rc.to_zombie(s) };
+			}
+		});
     }
 }
 
@@ -292,16 +287,20 @@ pub struct Actor<A: 'static> {
 }
 
 impl<A> Actor<A> {
+    #[inline]
+    pub fn new(core: &mut Core) -> Self {
+       Self { rc: ActorRc::new(core) }
+    }
+
     /// Apply a closure to the actor if it is in the **Prep** state,
     /// otherwise do nothing.  This is used to implement deferred prep
     /// calls.
     #[inline]
-    pub fn apply_prep(&self, s: &mut Stakker, f: impl FnOnce(&mut Cx<'_, A>) -> A) {
-        if self.rc.is_prep(s) {
-            let mut cx = Cx::new(&mut s.core, self);
-            let val = f(&mut cx);
-            self.rc.to_ready(s, val);
-        }
+    pub fn init(&self, s: &mut Stakker, f: impl FnOnce(&mut Cx<'_, A>) -> A) -> ActorOwn<A> {
+        let mut cx = Cx::new(&mut s.core, self);
+        let val = f(&mut cx);
+        self.rc.to_ready(s, val);
+        ActorOwn::construct(self.clone())
     }
 
     /// Apply a closure to the actor when it reaches the **Ready**

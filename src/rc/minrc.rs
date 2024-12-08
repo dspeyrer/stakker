@@ -8,12 +8,12 @@ use std::ptr::NonNull;
 /// as a strong count if it is the only count, or as a weak count if
 /// there is another count which deletes the contents earlier.
 pub(crate) struct MinRc<T: ?Sized> {
-    ptr: NonNull<MinRcBox<T>>,
+    pub ptr: NonNull<MinRcBox<T>>,
     // Use *const to make it !Send and !Sync
     phantomdata: PhantomData<*const T>,
 }
 
-pub(super) struct MinRcBox<T: ?Sized> {
+pub struct MinRcBox<T: ?Sized> {
     pub count: Cell<usize>,
     pub inner: T,
 }

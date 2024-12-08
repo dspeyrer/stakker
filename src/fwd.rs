@@ -80,23 +80,6 @@ impl<M> Fwd<M> {
         })
     }
 
-    /// Create a [`Fwd`] instance that queues calls to an actor whilst
-    /// in the **Prep** phase.  Once the actor is **Ready**, any
-    /// queued prep calls are dropped.
-    ///
-    /// [`Fwd`]: struct.Fwd.html
-    #[allow(clippy::wrong_self_convention)]
-    #[inline]
-    pub fn to_actor_prep<A: 'static>(
-        actor: Actor<A>,
-        f: impl Fn(&mut Cx<'_, A>, M) -> A + Copy + 'static,
-    ) -> Self {
-        Self::new(move |m| {
-            let actor2 = actor.clone();
-            actor.defer(move |s| actor2.apply_prep(s, move |cx| f(cx, m)));
-        })
-    }
-
     /// Create a [`Fwd`] instance that panics with the given message
     /// when called
     ///
