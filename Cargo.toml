@@ -22,7 +22,6 @@ maintenance = { status = "actively-developed" }
 [dependencies]
 static_assertions = "1.0"
 qcell = "0.5"
-slab = "0.4"
 
 # For more details on features, see crate docs.  Features are additive
 # in cargo, so summing features must result a less restrictive, more

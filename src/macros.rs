@@ -253,60 +253,6 @@ macro_rules! actor_of_trait {
     }};
 }
 
-/// Create a new actor in an [`ActorOwnSlab`]
-///
-/// The new actor is created and its [`ActorOwn`] reference is stored
-/// in the provided [`ActorOwnSlab`].  The termination notification
-/// handler is set up to remove the reference from the slab when the
-/// actor terminates.  So this takes care of all the child actor
-/// housekeeping for simple cases.  See [`ActorOwnSlab`] for notes on
-/// more complicated cases.
-///
-/// So assuming `self.children` is your [`ActorOwnSlab`] instance, the
-/// call will take one of these forms:
-///
-/// ```ignore
-/// let actor = actor_in_slab!(self.children, cx, Type::init(args...));
-/// let actor = actor_in_slab!(self.children, cx, <path::Type>::init(args...));
-/// ```
-///
-/// If you need to monitor failures, then add a `Ret<StopCause>`
-/// instance to the end of the macro arguments.  For example:
-///
-/// ```ignore
-/// let actor = actor_in_slab!(
-///     self.children, cx, <path::Type>::init(args...),
-///     ret_some_to!([cx], |this, cx, cause: StopCause| {
-///         ...error handling...
-///     }));
-/// ```
-///
-/// Implemented using [`ActorOwnSlab::add`].
-///
-/// [`ActorOwnSlab::add`]: struct.ActorOwnSlab.html#method.add
-/// [`ActorOwnSlab`]: struct.ActorOwnSlab.html
-/// [`ActorOwn`]: struct.ActorOwn.html
-#[macro_export]
-macro_rules! actor_in_slab {
-    ($self:ident.$children:ident, $cx:expr, $type:ident :: $init:ident($($x:expr),* $(,)? )) => {{
-        $crate::actor_in_slab!($self.$children, $cx, <$type>::$init($($x),*), $crate::Ret::new(|_| {}))
-    }};
-    ($self:ident.$children:ident, $cx:expr, <$type:ty> :: $init:ident($($x:expr),* $(,)? )) => {{
-        $crate::actor_in_slab!($self.$children, $cx, <$type>::$init($($x),*), $crate::Ret::new(|_| {}))
-    }};
-    ($self:ident.$children:ident, $cx:expr, $type:ident :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        $crate::actor_in_slab!($self.$children, $cx, <$type>::$init($($x),*), $notify)
-    }};
-    ($self:ident.$children:ident, $cx:expr, <$type:ty> :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        let notify = $notify;
-        let parent = $cx.this().clone();
-        let core = $cx.access_core();
-        let actor = $self.$children.add(core, parent, |this| &mut this.$children, notify);
-        $crate::call!([actor], <$type>::$init($($x),*));
-        actor
-    }};
-}
-
 /// Synchronously query an actor for information
 ///
 /// This requires a `&mut Stakker` and is intended for interfacing the
