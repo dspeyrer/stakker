@@ -1,4 +1,3 @@
-use crate::rc::FwdRc;
 use crate::{Actor, Cx};
 use static_assertions::assert_eq_size;
 
@@ -27,7 +26,7 @@ use static_assertions::assert_eq_size;
 /// [`Fwd`]: struct.Fwd.html
 /// [`Ret`]: struct.Ret.html
 /// [`fwd!`]: macro.fwd.html
-pub struct Fwd<M: 'static>(FwdRc<M>);
+pub struct Fwd<M: 'static>(Box<dyn Fn(M)>);
 
 assert_eq_size!(Fwd<()>, [usize; 2]);
 
@@ -45,7 +44,7 @@ impl<M> Fwd<M> {
     ///
     /// [`Fwd`]: struct.Fwd.html
     pub fn fwd(&self, msg: M) {
-        self.0.inner()(msg);
+        self.0(msg);
     }
 
     /// Create a [`Fwd`] instance that performs an arbitrary action
@@ -55,7 +54,7 @@ impl<M> Fwd<M> {
     /// [`Fwd`]: struct.Fwd.html
     #[inline]
     pub fn new(f: impl Fn(M) + 'static) -> Self {
-        Self(FwdRc::new(f))
+        Self(Box::new(f))
     }
 
     /// Create a [`Fwd`] instance that queues calls to an actor.  The
@@ -106,11 +105,5 @@ impl<M> Fwd<M> {
     pub fn panic(msg: impl Into<String>) -> Self {
         let msg: String = msg.into();
         Self::new(move |_| panic!("{}", msg))
-    }
-}
-
-impl<M> Clone for Fwd<M> {
-    fn clone(&self) -> Self {
-        Self(self.0.clone())
     }
 }

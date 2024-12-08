@@ -39,15 +39,6 @@ impl<T> MinRc<T> {
 }
 
 impl<T: ?Sized> MinRc<T> {
-    // TODO: This is a CoerceUnsized work-around
-    #[inline]
-    pub(super) fn new_with(cb: impl FnOnce() -> Box<MinRcBox<T>>) -> Self {
-        Self {
-            ptr: NonNull::new(Box::into_raw(cb())).unwrap(),
-            phantomdata: PhantomData,
-        }
-    }
-
     #[inline]
     fn rcbox(&self) -> &MinRcBox<T> {
         // Safe because MinRcBox is not freed until last ref has gone

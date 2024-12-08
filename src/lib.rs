@@ -493,7 +493,6 @@ static_assertions::assert_not_impl_any!(Fwd<u8>: Send, Sync, Copy);
 static_assertions::assert_impl_all!(Actor<u8>: Clone);
 static_assertions::assert_impl_all!(Deferrer: Clone);
 static_assertions::assert_impl_all!(Share<u8>: Clone);
-static_assertions::assert_impl_all!(Fwd<u8>: Clone);
 static_assertions::assert_impl_all!(FixedTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MaxTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MinTimerKey: Copy, Clone);
@@ -515,9 +514,6 @@ mod rc {
 
     pub(crate) mod actorrc_packed;
     pub(crate) use actorrc_packed::ActorRc;
-
-    pub(crate) mod fwdrc_min;
-    pub(crate) use fwdrc_min::FwdRc;
 }
 #[cfg(feature = "no-unsafe")]
 mod rc {
@@ -525,9 +521,6 @@ mod rc {
 
     pub(crate) mod actorrc_std;
     pub(crate) use actorrc_std::ActorRc;
-
-    pub(crate) mod fwdrc_std;
-    pub(crate) use fwdrc_std::FwdRc;
 }
 
 // Deferrer selection
