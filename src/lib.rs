@@ -464,8 +464,6 @@
 
 // Insist on 2018 style
 #![deny(rust_2018_idioms)]
-// No unsafe code is allowed anywhere if no-unsafe is set
-#![cfg_attr(feature = "no-unsafe", forbid(unsafe_code))]
 // To fix these would break the API
 #![allow(clippy::upper_case_acronyms)]
 
@@ -497,111 +495,13 @@ static_assertions::assert_impl_all!(MaxTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MinTimerKey: Copy, Clone);
 
 mod actor;
+mod cell;
 mod core;
+mod deferrer;
 mod fwd;
 mod macros;
+mod queue;
+mod rc;
 mod ret;
 mod share;
 mod timers;
-
-// Ref-counting selections
-mod rc {
-    pub(crate) mod minrc;
-    pub(crate) use minrc::ActorRc;
-}
-
-// Deferrer selection
-#[cfg(all(
-    not(feature = "inline-deferrer"),
-    not(feature = "multi-stakker"),
-    not(feature = "multi-thread"),
-    not(feature = "no-unsafe")
-))]
-mod deferrer {
-    mod api;
-    pub use api::Deferrer;
-
-    mod global;
-    use global::DeferrerAux;
-}
-
-#[cfg(all(
-    not(feature = "inline-deferrer"),
-    not(feature = "multi-stakker"),
-    feature = "multi-thread"
-))]
-mod deferrer {
-    mod api;
-    pub use api::Deferrer;
-
-    #[cfg(feature = "no-unsafe")]
-    mod thread_local_safe;
-    #[cfg(feature = "no-unsafe")]
-    use thread_local_safe::DeferrerAux;
-    #[cfg(not(feature = "no-unsafe"))]
-    mod thread_local;
-    #[cfg(not(feature = "no-unsafe"))]
-    use thread_local::DeferrerAux;
-}
-
-// Inline deferrer used if neither of the other options fits.  Clearer
-// to not simplify this boolean expression, because the subexpressions
-// should match the expressions above.
-#[cfg(all(
-    not(all(
-        not(feature = "inline-deferrer"),
-        not(feature = "multi-stakker"),
-        not(feature = "multi-thread"),
-        not(feature = "no-unsafe")
-    )),
-    not(all(
-        not(feature = "inline-deferrer"),
-        not(feature = "multi-stakker"),
-        feature = "multi-thread",
-    )),
-))]
-mod deferrer {
-    mod api;
-    pub use api::Deferrer;
-
-    #[cfg(feature = "no-unsafe")]
-    mod inline_safe;
-    #[cfg(feature = "no-unsafe")]
-    use inline_safe::DeferrerAux;
-    #[cfg(not(feature = "no-unsafe"))]
-    mod inline;
-    #[cfg(not(feature = "no-unsafe"))]
-    use inline::DeferrerAux;
-}
-
-// FnOnceQueue selection
-#[cfg(not(any(feature = "no-unsafe", feature = "no-unsafe-queue")))]
-mod queue {
-    mod flat;
-    pub(crate) use flat::FnOnceQueue;
-}
-
-#[cfg(any(feature = "no-unsafe", feature = "no-unsafe-queue"))]
-mod queue {
-    mod boxed;
-    pub(crate) use boxed::FnOnceQueue;
-}
-
-// Cell selection
-#[cfg(all(not(feature = "multi-stakker"), not(feature = "multi-thread")))]
-mod cell {
-    pub(crate) mod tcell;
-    pub(crate) use tcell as cell;
-}
-
-#[cfg(all(not(feature = "multi-stakker"), feature = "multi-thread"))]
-mod cell {
-    pub(crate) mod tlcell;
-    pub(crate) use tlcell as cell;
-}
-
-#[cfg(feature = "multi-stakker")]
-mod cell {
-    pub(crate) mod qcell;
-    pub(crate) use self::qcell as cell;
-}

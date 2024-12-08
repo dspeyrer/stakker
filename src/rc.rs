@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 use std::ptr::NonNull;
 
-use crate::cell::cell::{ActorCell, ActorCellOwner};
+use crate::cell::{ActorCell, ActorCellOwner};
 use crate::{Core, Deferrer, Stakker};
 
 pub(crate) struct ActorRc<T> {

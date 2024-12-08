@@ -1,4 +1,4 @@
-use crate::cell::cell::ShareCell;
+use crate::cell::ShareCell;
 use crate::Core;
 use std::rc::{Rc, Weak};
 

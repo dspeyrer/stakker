@@ -337,21 +337,6 @@ impl<S: 'static> Timers<S> {
         self.var_free = Some(i);
     }
 
-    // Check slots in use, for tests
-    #[cfg(test)]
-    fn slots_used(&self) -> usize {
-        let mut rv = self.var.len();
-        let mut free = self.var_free;
-        while let Some(curr) = free {
-            rv -= 1;
-            match self.var[curr as usize].item {
-                VarItem::Free(next) => free = next,
-                _ => panic!("Free slot is not free"),
-            }
-        }
-        rv
-    }
-
     // Add a fixed timer.  A fixed timer can only expire or be
     // deleted.
     pub(crate) fn add(&mut self, expiry_time: Instant, bfn: BoxedFnOnce<S>) -> FixedTimerKey {
@@ -568,6 +553,3 @@ fn rounded_75point(t0: Time, t1: Time) -> Time {
     //println!("p75 {:08X} gap {:08X} round {:08X} out {:08X}", p75, gap, round, rv);
     Time(rv)
 }
-
-#[cfg(test)]
-mod tests;

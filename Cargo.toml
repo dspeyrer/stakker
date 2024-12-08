@@ -22,26 +22,3 @@ maintenance = { status = "actively-developed" }
 [dependencies]
 static_assertions = "1.0"
 qcell = "0.5"
-
-# For more details on features, see crate docs.  Features are additive
-# in cargo, so summing features must result a less restrictive, more
-# flexible configuration (even if less efficient), or else things will
-# break when different crates using Stakker are combined in a build.
-
-[features]
-default = []
-
-# Disable all unsafe code and compile with #[forbid(unsafe_code)]
-no-unsafe = []
-
-# Disable the unsafe fast FnOnce queue code
-no-unsafe-queue = []
-
-# Allow Stakker to run in more than one thread at a time
-multi-thread = []
-
-# Allow more than one Stakker to run in each thread
-multi-stakker = []
-
-# Force use of the inline Deferrer
-inline-deferrer = []

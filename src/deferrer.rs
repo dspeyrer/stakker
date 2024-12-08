@@ -27,9 +27,9 @@ static mut QUEUE: MaybeUninit<FnOnceQueue<Stakker>> = MaybeUninit::uninit();
 
 // Use *const to make it !Send and !Sync
 #[derive(Clone)]
-pub struct DeferrerAux(PhantomData<*const u8>);
+pub struct Deferrer(PhantomData<*const u8>);
 
-impl DeferrerAux {
+impl Deferrer {
     pub(crate) fn new() -> Self {
         // Safety: Once LOCKED_TO_THREAD is set to a ThreadId, QUEUE
         // and TASK will only be accessed from that thread.  This is
@@ -61,6 +61,12 @@ impl DeferrerAux {
         unsafe {
             mem::swap(queue, QUEUE.assume_init_mut());
         }
+    }
+
+    // Set the queue and discard the old value
+    #[inline]
+    pub(crate) fn set_queue(&self, mut queue: FnOnceQueue<Stakker>) {
+        self.swap_queue(&mut queue);
     }
 
     #[inline]
