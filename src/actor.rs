@@ -23,7 +23,7 @@ impl<A: 'static> ActorOwn<A> {
         let val = f(&mut cx);
 
 		unsafe {
-			let rcbox = actor.rc.0.ptr.as_mut();
+			let rcbox = actor.rc.ptr.as_mut();
 			rcbox.inner.get_mut().write(val);
 		}
 
