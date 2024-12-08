@@ -9,12 +9,11 @@
 // harder (i.e. some people would prefer this one).
 
 use crate::cell::cell::{ActorCell, ActorCellOwner};
-use crate::rc::count::CountAndState;
+use crate::rc::count::Count;
 use crate::rc::minrc::MinRc;
 use crate::{Core, Deferrer, Stakker};
 use static_assertions::const_assert;
 use std::cell::Cell;
-use std::mem;
 use std::mem::size_of;
 
 // Memory overhead on 64-bit is around 40 to 64 + size-of-A.  We still
@@ -41,39 +40,33 @@ use std::mem::size_of;
 // implementation of the actor.
 struct ActorBox<A> {
     // 8, plus ref-counts outside: 8 or 16
-    strong: Cell<CountAndState>,
+    strong: Cell<Count>,
     // 0 or 8
     deferrer: Deferrer,
     // CellID(0 or 8) + Enum-determinant(8) + Data(max(24, A))  # 24 is for FnOnceQueue
-    inner: ActorCell<Inner<A>>,
+    inner: ActorCell<Option<A>>,
 }
 
 const_assert!(size_of::<Deferrer>() <= size_of::<usize>());
-
-enum Inner<A> {
-    Prep,
-    Ready(A),
-    Zombie,
-}
 
 pub(crate) struct ActorRc<A: 'static>(MinRc<ActorBox<A>>);
 
 impl<A> ActorRc<A> {
     pub fn new(core: &mut Core) -> Self {
         Self(MinRc::new(ActorBox {
-            strong: Cell::new(CountAndState::new()),
+            strong: Cell::new(Count::new()),
             deferrer: core.deferrer(),
-            inner: core.actor_maker.cell(Inner::Prep),
+            inner: core.actor_maker.cell(None),
         }))
     }
 
     // Accessors for convenience
     #[inline]
-    fn strong(&self) -> &Cell<CountAndState> {
+    fn strong(&self) -> &Cell<Count> {
         &self.0.inner().strong
     }
     #[inline]
-    fn inner(&self) -> &ActorCell<Inner<A>> {
+    fn inner(&self) -> &ActorCell<Option<A>> {
         &self.0.inner().inner
     }
     #[inline]
@@ -92,27 +85,19 @@ impl<A> ActorRc<A> {
 
     #[inline]
     pub fn is_prep(&self, s: &Stakker) -> bool {
-		matches!(s.actor_owner.ro(self.inner()), Inner::Prep)
+        !self.strong().get().is_zero() && s.actor_owner.ro(self.inner()).is_none()
     }
 
     pub fn to_ready(&self, s: &mut Stakker, val: A) {
-        let inner = s.actor_owner.rw(self.inner());
-        match mem::replace(inner, Inner::Ready(val)) {
-            Inner::Prep => {}
-            Inner::Ready(_) => panic!("Actor::to_ready() called twice"),
-            Inner::Zombie => *inner = Inner::Zombie,
-        }
+        *s.actor_owner.rw(self.inner()) = Some(val);
     }
 
     pub fn to_zombie(&self, s: &mut Stakker) {
-        *s.actor_owner.rw(self.inner()) = Inner::Zombie;
+        *s.actor_owner.rw(self.inner()) = None;
     }
 
     pub fn borrow_ready<'a>(&'a self, o: &'a mut ActorCellOwner) -> Option<&'a mut A> {
-        match o.rw(self.inner()) {
-            Inner::Ready(ref mut val) => Some(val),
-            _ => None,
-        }
+        o.rw(self.inner()).as_mut()
     }
 
     #[inline]

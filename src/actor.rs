@@ -82,7 +82,7 @@ impl<A: 'static> Drop for ActorOwn<A> {
         if went_to_zero {
             let actor = self.actor.clone();
             self.actor
-                .defer(move |s| actor.terminate(s));
+                .defer(move |s| actor.rc.to_zombie(s));
         }
     }
 }
@@ -292,22 +292,6 @@ pub struct Actor<A: 'static> {
 }
 
 impl<A> Actor<A> {
-    // Initialise actor, taking it from **Prep** to **Ready**.  Panics
-    // if called twice on the same actor.  Runs the queue of calls
-    // waiting for this actor to be initialised.  Has no effect if the
-    // actor is already a **Zombie**.
-    fn to_ready(&self, s: &mut Stakker, val: A) {
-        self.rc.to_ready(s, val);
-    }
-
-    // Terminate actor, moving to **Zombie** state and dropping
-    // contained value if any.  The actor can never return from the
-    // **Zombie** state.  The `died` value is sent to the
-    // [`StopCause`] handler set up when the actor was created.
-    fn terminate(&self, s: &mut Stakker) {
-        self.rc.to_zombie(s);
-    }
-
     /// Apply a closure to the actor if it is in the **Prep** state,
     /// otherwise do nothing.  This is used to implement deferred prep
     /// calls.
@@ -316,7 +300,7 @@ impl<A> Actor<A> {
         if self.rc.is_prep(s) {
             let mut cx = Cx::new(&mut s.core, self);
             let val = f(&mut cx);
-            self.to_ready(s, val);
+            self.rc.to_ready(s, val);
         }
     }
 
@@ -326,7 +310,7 @@ impl<A> Actor<A> {
     /// **Prep** state, then it queues the operation instead of
     /// executing it.  This is used to implement deferred ready calls.
     #[inline]
-    pub fn apply(&self, s: &mut Stakker, f: impl FnOnce(&mut A, &mut Cx<'_, A>) + 'static) {
+    pub fn apply(&self, s: &mut Stakker, f: impl FnOnce(&mut A, &mut Cx<'_, A>)) {
         if let Some(val) = self.rc.borrow_ready(&mut s.actor_owner) {
             let mut cx = Cx::new(&mut s.core, self);
             f(val, &mut cx);
