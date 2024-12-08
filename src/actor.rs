@@ -312,13 +312,11 @@ impl<A> Actor<A> {
     /// otherwise do nothing.  This is used to implement deferred prep
     /// calls.
     #[inline]
-    pub fn apply_prep(&self, s: &mut Stakker, f: impl FnOnce(&mut Cx<'_, A>) -> Option<A>) {
+    pub fn apply_prep(&self, s: &mut Stakker, f: impl FnOnce(&mut Cx<'_, A>) -> A) {
         if self.rc.is_prep(s) {
             let mut cx = Cx::new(&mut s.core, self);
             let val = f(&mut cx);
-            if let Some(val) = val {
-                self.to_ready(s, val);
-            }
+            self.to_ready(s, val);
         }
     }
 

@@ -89,7 +89,7 @@ impl<M> Fwd<M> {
     #[inline]
     pub fn to_actor_prep<A: 'static>(
         actor: Actor<A>,
-        f: impl Fn(&mut Cx<'_, A>, M) -> Option<A> + Copy + 'static,
+        f: impl Fn(&mut Cx<'_, A>, M) -> A + Copy + 'static,
     ) -> Self {
         Self::new(move |m| {
             let actor2 = actor.clone();

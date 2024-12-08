@@ -90,7 +90,7 @@ impl<M> Ret<M> {
     #[inline]
     pub fn to_actor_prep<A: 'static>(
         actor: Actor<A>,
-        f: impl FnOnce(&mut Cx<'_, A>, Option<M>) -> Option<A> + 'static,
+        f: impl FnOnce(&mut Cx<'_, A>, Option<M>) -> A + 'static,
     ) -> Self {
         Self::new(move |m| {
             let actor2 = actor.clone();
@@ -124,7 +124,7 @@ impl<M> Ret<M> {
     #[inline]
     pub fn some_to_actor_prep<A: 'static>(
         actor: Actor<A>,
-        f: impl FnOnce(&mut Cx<'_, A>, M) -> Option<A> + 'static,
+        f: impl FnOnce(&mut Cx<'_, A>, M) -> A + 'static,
     ) -> Self {
         Self::new(move |m| {
             if let Some(m) = m {
