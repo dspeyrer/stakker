@@ -480,13 +480,6 @@ pub use ret::Ret;
 pub use share::{Share, ShareWeak};
 pub use timers::{FixedTimerKey, MaxTimerKey, MinTimerKey};
 
-// These are for backwards-compatibility.  They allow the types to
-// still be accessed at the top level of the crate, but hides this in
-// the online docs.  Not hiding it in the locally-generated docs
-// allows semver-checks to pass.
-#[cfg_attr(docsrs, doc(hidden))]
-pub use sync::{PipedLink, PipedThread, Waker};
-
 /// Auxiliary types that are not interesting in themselves
 pub mod aux {
     pub use crate::actor::ActorOwnSlabIter;
@@ -502,12 +495,10 @@ static_assertions::assert_not_impl_any!(task::Task: Send, Sync, Copy);
 static_assertions::assert_not_impl_any!(Deferrer: Send, Sync, Copy);
 static_assertions::assert_not_impl_any!(Share<u8>: Send, Sync, Copy);
 static_assertions::assert_not_impl_any!(Fwd<u8>: Send, Sync, Copy);
-static_assertions::assert_not_impl_any!(Waker: Copy, Clone);
 static_assertions::assert_impl_all!(Actor<u8>: Clone);
 static_assertions::assert_impl_all!(Deferrer: Clone);
 static_assertions::assert_impl_all!(Share<u8>: Clone);
 static_assertions::assert_impl_all!(Fwd<u8>: Clone);
-static_assertions::assert_impl_all!(Waker: Send, Sync);
 static_assertions::assert_impl_all!(FixedTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MaxTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MinTimerKey: Copy, Clone);
@@ -518,7 +509,6 @@ mod fwd;
 mod macros;
 mod ret;
 mod share;
-pub mod sync;
 pub mod task;
 mod timers;
 

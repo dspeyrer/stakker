@@ -1,11 +1,10 @@
 use crate::cell::cell::{new_actor_cell_owner, new_share_cell_owner};
 use crate::cell::cell::{ActorCellMaker, ActorCellOwner, ShareCellOwner};
 use crate::queue::FnOnceQueue;
-use crate::sync::waker::WakeHandlers;
 use crate::timers::Timers;
 use crate::{
     Deferrer, FixedTimerKey, MaxTimerKey,
-    MinTimerKey, Share, StopCause, Waker,
+    MinTimerKey, Share, StopCause,
 };
 use std::any::{Any, TypeId};
 use std::collections::{HashMap, VecDeque};
@@ -164,69 +163,6 @@ impl Stakker {
     pub fn set_systime(&mut self, systime: Option<SystemTime>) {
         self.core.systime = systime;
     }
-
-    /// Used to provide **Stakker** with a means to wake the main
-    /// thread from another thread.  This enables [`Waker`] and
-    /// associated functionality.  A poll-waker is not required
-    /// otherwise.
-    ///
-    /// Normally the main thread will be blocked waiting for I/O
-    /// events most of the time, with a timeout to handle the
-    /// next-expiring timer.  If **Stakker** code running in another
-    /// thread wants to defer a call to the main thread, then it needs
-    /// a way to interrupt that blocked call.  This is done via
-    /// creating an artificial I/O event.  (For example, `mio` handles
-    /// this with a `mio::Waker` instance which wraps various
-    /// platform-specific ways of creating an artificial I/O event.)
-    ///
-    /// So **Stakker** calls the `waker` provided to this call, which
-    /// causes the I/O polling implementation to trigger an artificial
-    /// I/O event, which results in the I/O polling implementation
-    /// calling `Stakker::poll_wake()`.
-    ///
-    /// Normally the poll-waker will be set up automatically by the
-    /// user's chosen I/O polling implementation (for example
-    /// `stakker_mio`) on initialisation.
-    ///
-    /// [`Waker`]: sync/struct.Waker.html
-    pub fn set_poll_waker(&mut self, waker: impl Fn() + Send + Sync + 'static) {
-        if !self.wake_handlers_unset {
-            panic!("Stakker::set_poll_waker called more than once");
-        }
-        self.wake_handlers = WakeHandlers::new(Box::new(waker));
-        self.wake_handlers_unset = false;
-    }
-
-    /// Indicate to **Stakker** that the main thread has been woken up
-    /// due to a call from another thread to the waker configured with
-    /// `set_poll_waker`.  The I/O polling implementation
-    /// (e.g. `stakker_mio`) makes this call to let **Stakker** know
-    /// that it should do its [`Waker`] handling.
-    ///
-    /// [`Waker`]: sync/struct.Waker.html
-    pub fn poll_wake(&mut self) {
-        // Due to wake handlers needing a Stakker ref, we can't have
-        // any borrow on the `wake_handlers` active.  So we
-        // have to pull the handler out to call it and then put it
-        // back in again afterwards.  This is only a `usize` being
-        // changed in memory, though.
-        for bit in self.wake_handlers.wake_list() {
-            if let Some(mut cb) = self.wake_handlers.handler_borrow(bit) {
-                cb(self, false);
-                self.wake_handlers.handler_restore(bit, cb);
-            }
-        }
-    }
-
-    // Process all the outstanding wake handler drops
-    #[cfg(feature = "inter-thread")]
-    pub(crate) fn process_waker_drops(&mut self) {
-        for bit in self.wake_handlers.drop_list() {
-            if let Some(mut cb) = self.wake_handlers.del(bit) {
-                cb(self, true);
-            }
-        }
-    }
 }
 
 impl Deref for Stakker {
@@ -286,8 +222,6 @@ pub struct Core {
     anymap: HashMap<TypeId, Box<dyn Any>>,
     systime: Option<SystemTime>,
     start_instant: Instant,
-    wake_handlers: WakeHandlers,
-    wake_handlers_unset: bool,
 }
 
 impl Core {
@@ -313,8 +247,6 @@ impl Core {
             anymap: HashMap::new(),
             systime: None,
             start_instant: now,
-            wake_handlers: WakeHandlers::new(Box::new(|| unreachable!())),
-            wake_handlers_unset: true,
         }
     }
 
@@ -642,36 +574,6 @@ impl Core {
     pub fn deferrer(&self) -> Deferrer {
         assert!(mem::size_of::<usize>() >= mem::size_of::<Deferrer>());
         self.deferrer.clone()
-    }
-
-    /// Register a wake handler callback, and obtain a [`Waker`]
-    /// instance which can be passed to another thread.  The wake
-    /// handler will always be executed in the main thread.  When
-    /// [`Waker::wake`] is called in another thread, a wake-up
-    /// is scheduled to occur in the main thread, using the wake-up
-    /// mechanism provided by the I/O poller.  Then when that wake-up
-    /// is received, the corresponding wake handler is executed.  Note
-    /// that this is efficient -- if many wake handlers are scheduled
-    /// around the same time, they share the same main thread wake-up.
-    ///
-    /// The wake handler is called in the main thread with arguments
-    /// of `(stakker, deleted)`.  Note that there is a small chance of
-    /// a spurious wake call happening occasionally, so the wake
-    /// handler code must be ready for that.  If `deleted` is true
-    /// then the [`Waker`] was dropped, and this wake handler is
-    /// also just about to be dropped.
-    ///
-    /// This call panics if no I/O poller has yet set up a waker using
-    /// [`Stakker::set_poll_waker`].
-    ///
-    /// [`Stakker::set_poll_waker`]: struct.Stakker.html#method.set_poll_waker
-    /// [`Waker::wake`]: sync/struct.Waker.html#method.wake
-    /// [`Waker`]: sync/struct.Waker.html
-    pub fn waker(&mut self, cb: impl FnMut(&mut Stakker, bool) + 'static) -> Waker {
-        if self.wake_handlers_unset {
-            panic!("Core::waker() called with no waker set up");
-        }
-        self.wake_handlers.add(cb)
     }
 
     /// Borrow two [`Share`] instances mutably at the same time.  This

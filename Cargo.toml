@@ -30,7 +30,7 @@ slab = "0.4"
 # break when different crates using Stakker are combined in a build.
 
 [features]
-default = ["inter-thread"]
+default = []
 
 # Disable all unsafe code and compile with #[forbid(unsafe_code)]
 no-unsafe = []
@@ -46,9 +46,6 @@ multi-stakker = []
 
 # Force use of the inline Deferrer
 inline-deferrer = []
-
-# Enable inter-thread operations: Waker, PipedThread
-inter-thread = []
 
 # Ignored for backwards-compatibility.  `anymap` is now always enabled
 anymap = []
