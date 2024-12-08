@@ -29,7 +29,7 @@ qcell = "0.5"
 # break when different crates using Stakker are combined in a build.
 
 [features]
-default = []
+default = ["no-unsafe"]
 
 # Disable all unsafe code and compile with #[forbid(unsafe_code)]
 no-unsafe = []

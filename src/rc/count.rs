@@ -1,5 +1,3 @@
-use crate::actor::State;
-
 // If the count reaches the maximum value, it locks there and never
 // decreases, possibly leaking the ActorBox memory if there are any
 // weak reference cycles.  However the only way to get a count that
@@ -8,47 +6,24 @@ use crate::actor::State;
 #[derive(Copy, Clone)]
 pub(crate) struct CountAndState(usize);
 
-const COUNT_SHIFT: u32 = 2;
-const COUNT_INC: usize = 1 << COUNT_SHIFT;
-const COUNT_MASK: usize = !(COUNT_INC - 1);
-
 impl CountAndState {
     pub fn new() -> Self {
         // Start at count of 0
-        Self(State::Prep as usize)
+        Self(0)
     }
 
     #[inline]
     pub fn inc(self) -> Self {
-        if self.0 >= COUNT_MASK {
-            self
-        } else {
-            Self(self.0 + COUNT_INC)
-        }
+        Self(self.0.saturating_add(1))
     }
 
     #[inline]
     pub fn dec(self) -> (Self, bool) {
-        if self.0 < COUNT_INC || self.0 >= COUNT_MASK {
+        if self.0 == 0 || self.0 == usize::MAX {
             (self, false)
         } else {
-            let val = self.0 - COUNT_INC;
-            (Self(val), val < COUNT_INC)
+            let val = self.0 - 1;
+            (Self(val), val == 0)
         }
-    }
-
-    #[inline]
-    pub fn set_state(self, state: State) -> Self {
-        Self((self.0 & COUNT_MASK) | (state as usize))
-    }
-
-    #[inline]
-    pub fn is_prep(self) -> bool {
-        (self.0 & !COUNT_MASK) == (State::Prep as usize)
-    }
-
-    #[inline]
-    pub fn is_zombie(self) -> bool {
-        (self.0 & !COUNT_MASK) == (State::Zombie as usize)
     }
 }

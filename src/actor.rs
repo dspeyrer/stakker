@@ -291,35 +291,7 @@ pub struct Actor<A: 'static> {
     rc: ActorRc<A>,
 }
 
-#[derive(Eq, PartialEq, Copy, Clone)]
-pub(crate) enum State {
-    // In 'prep' state, all it does is accumulate calls made to the
-    // actor ready to be executed when it enters 'ready'
-    Prep = 0,
-    // In 'ready' state, actor has stored state `A` and is working,
-    // receiving calls
-    Ready = 1,
-    // In 'zombie' state, contents have been dropped, and the only the
-    // empty ActorBox remains allocated waiting for references to go
-    // away.
-    Zombie = 2,
-}
-
 impl<A> Actor<A> {
-    /// Check whether the actor is a zombie.  Note that this call is
-    /// less useful than it appears, since the actor may become a
-    /// zombie between the time you make this call and whatever
-    /// asynchronous operation follows.  It is better to make a call
-    /// with a [`ret_to!`] callback which will send back a `None` if
-    /// the actor has died or if the actor drops the [`Ret`] for any
-    /// other reason.
-    ///
-    /// [`Ret`]: struct.Ret.html
-    /// [`ret_to!`]: macro.ret_to.html
-    pub fn is_zombie(&self) -> bool {
-        self.rc.is_zombie()
-    }
-
     // Initialise actor, taking it from **Prep** to **Ready**.  Panics
     // if called twice on the same actor.  Runs the queue of calls
     // waiting for this actor to be initialised.  Has no effect if the
@@ -341,7 +313,7 @@ impl<A> Actor<A> {
     /// calls.
     #[inline]
     pub fn apply_prep(&self, s: &mut Stakker, f: impl FnOnce(&mut Cx<'_, A>) -> Option<A>) {
-        if self.rc.is_prep() {
+        if self.rc.is_prep(s) {
             let mut cx = Cx::new(&mut s.core, self);
             let val = f(&mut cx);
             if let Some(val) = val {

@@ -8,7 +8,6 @@
 // that a separate implementation because the unsafe review would be
 // harder (i.e. some people would prefer this one).
 
-use crate::actor::State;
 use crate::cell::cell::{ActorCell, ActorCellOwner};
 use crate::rc::count::CountAndState;
 use crate::rc::minrc::MinRc;
@@ -92,30 +91,20 @@ impl<A> ActorRc<A> {
     }
 
     #[inline]
-    pub fn is_zombie(&self) -> bool {
-        self.strong().get().is_zombie()
-    }
-
-    #[inline]
-    pub fn is_prep(&self) -> bool {
-        self.strong().get().is_prep()
+    pub fn is_prep(&self, s: &Stakker) -> bool {
+		matches!(s.actor_owner.ro(self.inner()), Inner::Prep)
     }
 
     pub fn to_ready(&self, s: &mut Stakker, val: A) {
         let inner = s.actor_owner.rw(self.inner());
         match mem::replace(inner, Inner::Ready(val)) {
-            Inner::Prep => {
-                self.strong()
-                    .replace(self.strong().get().set_state(State::Ready));
-            }
+            Inner::Prep => {}
             Inner::Ready(_) => panic!("Actor::to_ready() called twice"),
             Inner::Zombie => *inner = Inner::Zombie,
         }
     }
 
     pub fn to_zombie(&self, s: &mut Stakker) {
-        self.strong()
-            .replace(self.strong().get().set_state(State::Zombie));
         *s.actor_owner.rw(self.inner()) = Inner::Zombie;
     }
 

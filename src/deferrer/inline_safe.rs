@@ -1,6 +1,6 @@
 use crate::queue::FnOnceQueue;
 use crate::Stakker;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::mem;
 use std::rc::Rc;
 
@@ -13,14 +13,12 @@ pub struct DeferrerAux(Rc<Inner>);
 
 struct Inner {
     queue: RefCell<FnOnceQueue<Stakker>>,
-    task: Cell<Option<Task>>,
 }
 
 impl DeferrerAux {
     pub(crate) fn new() -> Self {
         Self(Rc::new(Inner {
             queue: RefCell::new(FnOnceQueue::new()),
-            task: Cell::new(None),
         }))
     }
 
@@ -31,10 +29,5 @@ impl DeferrerAux {
     #[inline]
     pub fn defer(&self, f: impl FnOnce(&mut Stakker) + 'static) {
         self.0.queue.borrow_mut().push(f);
-    }
-
-    #[inline]
-    pub fn task_replace(&self, task: Option<Task>) -> Option<Task> {
-        self.0.task.replace(task)
     }
 }
