@@ -6,8 +6,7 @@ use crate::{
     Deferrer, FixedTimerKey, MaxTimerKey,
     MinTimerKey, Share,
 };
-use std::any::{Any, TypeId};
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::mem;
 use std::ops::{Deref, DerefMut};
 use std::time::{Duration, Instant, SystemTime};
@@ -218,7 +217,6 @@ pub struct Core {
     timers: Timers<Stakker>,
     pub(crate) sharecell_owner: ShareCellOwner,
     pub(crate) actor_maker: ActorCellMaker,
-    anymap: HashMap<TypeId, Box<dyn Any>>,
     systime: Option<SystemTime>,
     start_instant: Instant,
 }
@@ -242,7 +240,6 @@ impl Core {
             timers: Timers::new(now),
             sharecell_owner: new_share_cell_owner(),
             actor_maker,
-            anymap: HashMap::new(),
             systime: None,
             start_instant: now,
         }
@@ -469,66 +466,6 @@ impl Core {
     #[inline]
     pub fn timer_min_active(&mut self, key: MinTimerKey) -> bool {
         self.timers.min_is_active(key)
-    }
-
-    /// Put a value into the `anymap`.  This can be accessed using the
-    /// [`Core::anymap_get`] or [`Core::anymap_try_get`] call.  An
-    /// anymap can store one value for each Rust type.  The value must
-    /// implement `Clone`, i.e. it must act something like an `Rc` or
-    /// else be copyable data.
-    ///
-    /// This is intended to be used for storing certain global
-    /// instances which actors may need to get hold of, for example an
-    /// access-point for the I/O poll implementation that Stakker is
-    /// running under.  In other words the `anymap` is intended to
-    /// represent the environment.
-    ///
-    /// There's nothing I can do to stop you using this like an
-    /// inefficient global variable store, but doing that would be a
-    /// terrible idea.  Using the `anymap` that way breaks the actor
-    /// model and makes your code harder to reason about.  Really it
-    /// would be cleaner to use a [`Share`] if you need to break the
-    /// actor model and share data, because at least then the
-    /// interconnection between actors would be explicit, and trying
-    /// to move an interconnected actor to a remote machine would fail
-    /// immediately.
-    ///
-    /// [`Core::anymap_get`]: struct.Core.html#method.anymap_get
-    /// [`Core::anymap_try_get`]: struct.Core.html#method.anymap_try_get
-    /// [`Share`]: struct.Share.html
-    #[inline]
-    pub fn anymap_set<T: Clone + 'static>(&mut self, val: T) {
-        self.anymap.insert(TypeId::of::<T>(), Box::new(val));
-    }
-
-    /// Remove a value from the `anymap` according to its type.  After
-    /// this call, a call to [`Core::anymap_get`] for this type will
-    /// panic, and a call to [`Core::anymap_try_get`] will return
-    /// `None`.
-    #[inline]
-    pub fn anymap_unset<T: Clone + 'static>(&mut self) {
-        self.anymap.remove(&TypeId::of::<T>());
-    }
-
-    /// Gets a clone of a value from the Stakker `anymap`.  This is
-    /// intended to be used to access certain global instances, for
-    /// example the I/O poll implementation that this Stakker is
-    /// running inside.  Panics if the value is not found.
-    pub fn anymap_get<T: Clone + 'static>(&mut self) -> T {
-        self.anymap_try_get()
-            .unwrap_or_else(|| panic!("No anymap entry found for {}", std::any::type_name::<T>()))
-    }
-
-    /// Tries to get a clone of a value from the Stakker `anymap`.
-    /// This is intended to be used to access certain global
-    /// instances, for example the I/O poll implementation that this
-    /// Stakker is running inside.  Returns `None` if the value is
-    /// missing.
-    pub fn anymap_try_get<T: Clone + 'static>(&mut self) -> Option<T> {
-        self.anymap
-            .get(&TypeId::of::<T>())
-            .and_then(|o| o.downcast_ref::<T>())
-            .cloned()
     }
 
 	/// Get a new [`Deferrer`] instance which can be used to defer
