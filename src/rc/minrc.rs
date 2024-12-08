@@ -1,12 +1,11 @@
 use std::cell::Cell;
 use std::marker::PhantomData;
 use std::ptr::NonNull;
+use crate::cell::cell::{ActorCell, ActorCellOwner};
+use crate::{Core, Deferrer, Stakker};
+use static_assertions::const_assert;
+use std::mem::{size_of, MaybeUninit};
 
-/// Minimum Rc for our purposes.  Only uses a couple of `unsafe`.  Has
-/// a single reference count which takes care of dropping the
-/// contained instance when it goes to zero.  This could be regarded
-/// as a strong count if it is the only count, or as a weak count if
-/// there is another count which deletes the contents earlier.
 pub(crate) struct MinRc<T: ?Sized> {
     pub ptr: NonNull<MinRcBox<T>>,
     // Use *const to make it !Send and !Sync
@@ -17,12 +16,6 @@ pub struct MinRcBox<T: ?Sized> {
     pub count: Cell<usize>,
     pub inner: T,
 }
-
-// TODO: Handle DSTs like Rc does, but CoerceUnsized is not stable.
-// So right now we have to use a work-around via `new_with`.
-// https://github.com/rust-lang/rust/issues/27732
-//
-//impl<T: ?Sized + Unsize<U>, U: ?Sized> CoerceUnsized<MinRc<U>> for MinRc<T> {}
 
 impl<T> MinRc<T> {
     #[inline]
@@ -81,5 +74,82 @@ impl<T: ?Sized> Drop for MinRc<T> {
             // reference is released
             unsafe { drop(Box::from_raw(self.ptr.as_mut())) }
         }
+    }
+}
+
+pub(crate) struct ActorBox<A> {
+    pub strong: Cell<usize>,
+    pub deferrer: Deferrer,
+    pub inner: ActorCell<MaybeUninit<A>>,
+}
+
+const_assert!(size_of::<Deferrer>() <= size_of::<usize>());
+
+pub(crate) struct ActorRc<A: 'static>(pub(crate) MinRc<ActorBox<A>>);
+
+impl<A> ActorRc<A> {
+    pub fn new(core: &mut Core) -> Self {
+        Self(MinRc::new(ActorBox {
+            strong: Cell::new(0),
+            deferrer: core.deferrer(),
+            inner: core.actor_maker.cell(MaybeUninit::uninit()),
+        }))
+    }
+
+    // Accessors for convenience
+    #[inline]
+    fn strong(&self) -> &Cell<usize> {
+        &self.0.inner().strong
+    }
+    #[inline]
+    fn inner(&self) -> &ActorCell<MaybeUninit<A>> {
+        &self.0.inner().inner
+    }
+    #[inline]
+    pub fn access_deferrer(&self) -> &Deferrer {
+        &self.0.inner().deferrer
+    }
+
+    pub fn strong_inc(&self) {
+        let cnt = self.strong();
+        cnt.set(cnt.get().saturating_add(1));
+    }
+    pub fn strong_dec(&self) -> bool {
+        let cnt = self.strong();
+
+        if cnt.get() == 0 || cnt.get() == usize::MAX {
+            false
+        } else {
+            let val = cnt.get() - 1;
+            cnt.set(val);
+            val == 0
+        }
+    }
+
+    #[inline]
+    pub fn is_ready(&self) -> bool {
+        self.strong().get() != 0
+    }
+
+    pub fn to_ready(&self, s: &mut Stakker, val: A) {
+        s.actor_owner.rw(self.inner()).write(val);
+    }
+
+    pub unsafe fn to_zombie(&self, s: &mut Stakker) {
+        s.actor_owner.rw(self.inner()).assume_init_drop();
+    }
+
+    pub fn borrow_ready<'a>(&'a self, o: &'a mut ActorCellOwner) -> Option<&'a mut A> {
+        if self.is_ready() {
+            Some(unsafe { o.rw(self.inner()).assume_init_mut() })
+        } else {
+            None
+        }
+    }
+}
+
+impl<A> Clone for ActorRc<A> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
     }
 }

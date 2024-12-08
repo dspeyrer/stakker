@@ -507,8 +507,7 @@ mod timers;
 // Ref-counting selections
 mod rc {
     pub(crate) mod minrc;
-    pub(crate) mod actorrc_packed;
-    pub(crate) use actorrc_packed::ActorRc;
+    pub(crate) use minrc::ActorRc;
 }
 
 // Deferrer selection
