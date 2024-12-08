@@ -6,32 +6,18 @@ use crate::{Core, Deferrer, Stakker};
 use static_assertions::const_assert;
 use std::mem::{size_of, MaybeUninit};
 
-pub(crate) struct MinRc<T: ?Sized> {
+pub(crate) struct MinRc<T> {
     pub ptr: NonNull<MinRcBox<T>>,
     // Use *const to make it !Send and !Sync
     phantomdata: PhantomData<*const T>,
 }
 
-pub struct MinRcBox<T: ?Sized> {
+pub struct MinRcBox<T> {
     pub count: Cell<usize>,
-    pub inner: T,
+    pub inner: ActorBox<T>,
 }
 
 impl<T> MinRc<T> {
-    #[inline]
-    pub fn new(val: T) -> Self {
-        Self {
-            ptr: NonNull::new(Box::into_raw(Box::new(MinRcBox {
-                count: Cell::new(1),
-                inner: val,
-            })))
-            .unwrap(),
-            phantomdata: PhantomData,
-        }
-    }
-}
-
-impl<T: ?Sized> MinRc<T> {
     #[inline]
     fn rcbox(&self) -> &MinRcBox<T> {
         // Safe because MinRcBox is not freed until last ref has gone
@@ -39,12 +25,12 @@ impl<T: ?Sized> MinRc<T> {
     }
 
     #[inline]
-    pub fn inner(&self) -> &T {
+    pub fn inner(&self) -> &ActorBox<T> {
         &self.rcbox().inner
     }
 }
 
-impl<T: ?Sized> Clone for MinRc<T> {
+impl<T> Clone for MinRc<T> {
     fn clone(&self) -> Self {
         let rcbox = self.rcbox();
         rcbox.count.replace(rcbox.count.get().saturating_add(1));
@@ -55,7 +41,7 @@ impl<T: ?Sized> Clone for MinRc<T> {
     }
 }
 
-impl<T: ?Sized> Drop for MinRc<T> {
+impl<T> Drop for MinRc<T> {
     fn drop(&mut self) {
         // Locks on max value.  So this leaks the memory, which is
         // safe.  This can only happen if someone has already leaked
@@ -85,15 +71,23 @@ pub(crate) struct ActorBox<A> {
 
 const_assert!(size_of::<Deferrer>() <= size_of::<usize>());
 
-pub(crate) struct ActorRc<A: 'static>(pub(crate) MinRc<ActorBox<A>>);
+pub(crate) struct ActorRc<A: 'static>(pub(crate) MinRc<A>);
 
 impl<A> ActorRc<A> {
     pub fn new(core: &mut Core) -> Self {
-        Self(MinRc::new(ActorBox {
-            strong: Cell::new(0),
-            deferrer: core.deferrer(),
-            inner: core.actor_maker.cell(MaybeUninit::uninit()),
-        }))
+        Self(
+			MinRc {
+			ptr: NonNull::new(Box::into_raw(Box::new(MinRcBox {
+				count: Cell::new(1),
+				inner: ActorBox {
+					strong: Cell::new(0),
+					deferrer: core.deferrer(),
+					inner: core.actor_maker.cell(MaybeUninit::uninit()),
+				},
+			})))
+			.unwrap(),
+			phantomdata: PhantomData,
+		})
     }
 
     // Accessors for convenience
