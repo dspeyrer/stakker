@@ -1,8 +1,6 @@
 use crate::queue::FnOnceQueue;
 use crate::rc::ActorRc;
 use crate::{Core, Deferrer, Ret, Stakker};
-use std::error::Error;
-use std::fmt;
 use std::ops::{Deref, DerefMut};
 
 /// An owning ref-counting reference to an actor
@@ -54,41 +52,6 @@ impl<A: 'static> ActorOwn<A> {
     /// even when there are other references active.
     pub fn owned(&self) -> ActorOwn<A> {
         ActorOwn::construct(self.actor.clone())
-    }
-
-    /// Kill actor, moving to **Zombie** state and dropping the
-    /// contained actor `Self` value.  The actor can never return from
-    /// the **Zombie** state.  The provided error is used to generate
-    /// an `StopCause::Killed` instance, which is passed to the
-    /// [`StopCause`] handler set up when the actor was created.
-    ///
-    /// [`StopCause`]: enum.StopCause.html
-    pub fn kill(&self, s: &mut Stakker, err: Box<dyn Error>) {
-        self.actor.terminate(s, StopCause::Killed(err));
-    }
-
-    /// Kill actor, moving to **Zombie** state and dropping the
-    /// contained actor `Self` value.  The actor can never return from
-    /// the **Zombie** state.  The provided error string is used to
-    /// generate an `StopCause::Killed` instance, which is passed to
-    /// the [`StopCause`] handler set up when the actor was created.
-    ///
-    /// [`StopCause`]: enum.StopCause.html
-    pub fn kill_str(&self, s: &mut Stakker, err: &'static str) {
-        self.actor
-            .terminate(s, StopCause::Killed(Box::new(StrError(err))));
-    }
-
-    /// Kill actor, moving to **Zombie** state and dropping the
-    /// contained actor `Self` value.  The actor can never return from
-    /// the **Zombie** state.  The provided error string is used to
-    /// generate an `StopCause::Killed` instance, which is passed to
-    /// the [`StopCause`] handler set up when the actor was created.
-    ///
-    /// [`StopCause`]: enum.StopCause.html
-    pub fn kill_string(&self, s: &mut Stakker, err: impl Into<String>) {
-        self.actor
-            .terminate(s, StopCause::Killed(Box::new(StringError(err.into()))));
     }
 
     /// Convert into an anonymous owning reference.  See
@@ -388,9 +351,7 @@ impl<A> Actor<A> {
         if self.rc.is_prep() {
             let mut cx = Cx::new(&mut s.core, self);
             let val = f(&mut cx);
-            if let Some(die) = cx.die {
-                self.terminate(s, die);
-            } else if let Some(val) = val {
+            if let Some(val) = val {
                 self.to_ready(s, val);
             }
         }
@@ -406,9 +367,6 @@ impl<A> Actor<A> {
         if let Some(val) = self.rc.borrow_ready(&mut s.actor_owner) {
             let mut cx = Cx::new(&mut s.core, self);
             f(val, &mut cx);
-            if let Some(die) = cx.die {
-                self.terminate(s, die);
-            }
         } else if let Some(prep) = self.rc.borrow_prep(&mut s.actor_owner) {
             let actor = self.clone();
             prep.queue.push(move |s| actor.apply(s, f));
@@ -429,9 +387,6 @@ impl<A> Actor<A> {
         if let Some(val) = self.rc.borrow_ready(&mut s.actor_owner) {
             let mut cx = Cx::new(&mut s.core, self);
             let rv = f(val, &mut cx);
-            if let Some(die) = cx.die {
-                self.terminate(s, die);
-            }
             Some(rv)
         } else {
             None
@@ -485,45 +440,14 @@ impl<A> Clone for Actor<A> {
 /// To trace back exactly what happened, enable the **logger** feature
 /// and record the `Open` and `Close` events.
 pub enum StopCause {
-    /// Actor terminated using [`Cx::stop`]
-    ///
-    /// [`Cx::stop`]: struct.Cx.html#method.stop
-    Stopped,
-
-    /// Actor failed using [`Cx::fail`]
-    ///
-    /// [`Cx::fail`]: struct.Cx.html#method.fail
-    Failed(Box<dyn Error>),
-
-    /// Actor was killed through [`ActorOwn::kill`]
-    ///
-    /// [`ActorOwn::kill`]: struct.ActorOwn.html#method.kill
-    Killed(Box<dyn Error>),
-
     /// Last owning reference to the actor was dropped
     Dropped,
-
-    /// Lost the connection to a remote actor's host.  (This will be
-    /// used when remote actors are implemented.)
-    Lost,
-}
-
-impl StopCause {
-    /// Test whether this the actor died with an associated error,
-    /// i.e. `Failed` or `Killed`.
-    pub fn has_error(&self) -> bool {
-        matches!(self, StopCause::Failed(_) | StopCause::Killed(_))
-    }
 }
 
 impl std::fmt::Display for StopCause {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Stopped => write!(f, "Actor stopped"),
-            Self::Failed(e) => write!(f, "Actor failed: {}", e),
-            Self::Killed(e) => write!(f, "Actor was killed: {}", e),
             Self::Dropped => write!(f, "Actor was dropped"),
-            Self::Lost => write!(f, "Lost connection to actor"),
         }
     }
 }
@@ -548,7 +472,6 @@ impl std::fmt::Debug for StopCause {
 pub struct Cx<'a, A: 'static> {
     pub(crate) core: &'a mut Core,
     pub(crate) this: &'a Actor<A>,
-    pub(crate) die: Option<StopCause>,
 }
 
 impl<'a, A> Cx<'a, A> {
@@ -557,7 +480,6 @@ impl<'a, A> Cx<'a, A> {
         Self {
             this,
             core,
-            die: None,
         }
     }
 
@@ -568,70 +490,6 @@ impl<'a, A> Cx<'a, A> {
     pub fn this(&self) -> &Actor<A> {
         self.this
 	}
-
-    /// Indicate successful termination of the actor.  As soon as the
-    /// currently-running actor call finishes, the actor will be
-    /// terminated.  Actor state will be dropped, and any further
-    /// calls to this actor will be discarded.  The termination status
-    /// is passed back to the [`StopCause`] handler provided when the
-    /// actor was created.  See also the [`stop!`] macro.
-    ///
-    /// [`StopCause`]: enum.StopCause.html
-    /// [`stop!`]: macro.stop.html
-    #[inline]
-    pub fn stop(&mut self) {
-        if self.die.is_none() {
-            self.die = Some(StopCause::Stopped);
-        }
-    }
-
-    /// Indicate failure of the actor.  As soon as the
-    /// currently-running actor call finishes, the actor will be
-    /// terminated.  Actor state will be dropped, and any further
-    /// calls to this actor will be discarded.  The termination status
-    /// is passed back to the [`StopCause`] handler provided when the
-    /// actor was created.  See also the [`fail!`] macro.
-    ///
-    /// [`StopCause`]: enum.StopCause.html
-    /// [`fail!`]: macro.fail.html
-    #[inline]
-    pub fn fail(&mut self, e: impl Error + 'static) {
-        if self.die.is_none() {
-            self.die = Some(StopCause::Failed(Box::new(e)));
-        }
-    }
-
-    /// Indicate failure of the actor.  As soon as the
-    /// currently-running actor call finishes, the actor will be
-    /// terminated.  Actor state will be dropped, and any further
-    /// calls to this actor will be discarded.  The termination status
-    /// is passed back to the [`StopCause`] handler provided when the
-    /// actor was created.  See also the [`fail!`] macro.
-    ///
-    /// [`StopCause`]: enum.StopCause.html
-    /// [`fail!`]: macro.fail.html
-    #[inline]
-    pub fn fail_str(&mut self, e: &'static str) {
-        if self.die.is_none() {
-            self.die = Some(StopCause::Failed(Box::new(StrError(e))));
-        }
-    }
-
-    /// Indicate failure of the actor.  As soon as the
-    /// currently-running actor call finishes, the actor will be
-    /// terminated.  Actor state will be dropped, and any further
-    /// calls to this actor will be discarded.  The termination status
-    /// is passed back to the [`StopCause`] handler provided when the
-    /// actor was created.  See also the [`fail!`] macro.
-    ///
-    /// [`StopCause`]: enum.StopCause.html
-    /// [`fail!`]: macro.fail.html
-    #[inline]
-    pub fn fail_string(&mut self, e: impl Into<String>) {
-        if self.die.is_none() {
-            self.die = Some(StopCause::Failed(Box::new(StringError(e.into()))));
-        }
-    }
 
     /// Used in macros to get an [`Actor`] reference
     ///
@@ -653,25 +511,5 @@ impl<'a, A> Deref for Cx<'a, A> {
 impl<'a, A> DerefMut for Cx<'a, A> {
     fn deref_mut(&mut self) -> &mut Core {
         self.core
-    }
-}
-
-/// A miscellaneous error with a string description
-#[derive(Debug)]
-pub(crate) struct StrError(&'static str);
-impl Error for StrError {}
-impl fmt::Display for StrError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
-    }
-}
-
-/// A miscellaneous error with a string description
-#[derive(Debug)]
-pub(crate) struct StringError(pub String);
-impl Error for StringError {}
-impl fmt::Display for StringError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
     }
 }
