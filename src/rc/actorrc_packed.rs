@@ -13,8 +13,8 @@ use crate::cell::cell::{ActorCell, ActorCellOwner};
 use crate::queue::FnOnceQueue;
 use crate::rc::count::CountAndState;
 use crate::rc::minrc::MinRc;
-use crate::{Core, Deferrer, Fwd, Ret, Stakker, StopCause};
-use static_assertions::{assert_eq_size, const_assert};
+use crate::{Core, Deferrer, Stakker};
+use static_assertions::const_assert;
 use std::cell::Cell;
 use std::mem;
 use std::mem::size_of;
@@ -46,13 +46,10 @@ struct ActorBox<A> {
     strong: Cell<CountAndState>,
     // 0 or 8
     deferrer: Deferrer,
-    // 16
-    notify: Cell<Option<Ret<StopCause>>>,
     // CellID(0 or 8) + Enum-determinant(8) + Data(max(24, A))  # 24 is for FnOnceQueue
     inner: ActorCell<Inner<A>>,
 }
 
-assert_eq_size!(Cell<Option<Fwd<StopCause>>>, [usize; 2]);
 const_assert!(size_of::<Deferrer>() <= size_of::<usize>());
 
 enum Inner<A> {
@@ -64,11 +61,10 @@ enum Inner<A> {
 pub(crate) struct ActorRc<A: 'static>(MinRc<ActorBox<A>>);
 
 impl<A> ActorRc<A> {
-    pub fn new(core: &mut Core, notify: Option<Ret<StopCause>>) -> Self {
+    pub fn new(core: &mut Core) -> Self {
         Self(MinRc::new(ActorBox {
             strong: Cell::new(CountAndState::new()),
             deferrer: core.deferrer(),
-            notify: Cell::new(notify),
             inner: core.actor_maker.cell(Inner::Prep(Prep {
                 queue: FnOnceQueue::new(),
             })),
@@ -83,10 +79,6 @@ impl<A> ActorRc<A> {
     #[inline]
     fn inner(&self) -> &ActorCell<Inner<A>> {
         &self.0.inner().inner
-    }
-    #[inline]
-    fn notify(&self) -> &Cell<Option<Ret<StopCause>>> {
-        &self.0.inner().notify
     }
     #[inline]
     fn deferrer(&self) -> &Deferrer {
@@ -125,11 +117,10 @@ impl<A> ActorRc<A> {
         }
     }
 
-    pub fn to_zombie(&self, s: &mut Stakker) -> Option<Ret<StopCause>> {
+    pub fn to_zombie(&self, s: &mut Stakker) {
         self.strong()
             .replace(self.strong().get().set_state(State::Zombie));
         *s.actor_owner.rw(self.inner()) = Inner::Zombie;
-        self.notify().replace(None)
     }
 
     pub fn borrow_ready<'a>(&'a self, o: &'a mut ActorCellOwner) -> Option<&'a mut A> {

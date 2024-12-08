@@ -1,6 +1,6 @@
 use crate::queue::FnOnceQueue;
 use crate::rc::ActorRc;
-use crate::{Core, Deferrer, Ret, Stakker};
+use crate::{Core, Deferrer, Stakker};
 use std::ops::{Deref, DerefMut};
 
 /// An owning ref-counting reference to an actor
@@ -36,9 +36,9 @@ impl<A: 'static> ActorOwn<A> {
     /// [`actor!`]: macro.actor.html
     /// [`actor_new!`]: macro.actor_new.html
     #[inline]
-    pub fn new(core: &mut Core, notify: Ret<StopCause>) -> ActorOwn<A> {
+    pub fn new(core: &mut Core) -> ActorOwn<A> {
         Self::construct(Actor {
-            rc: ActorRc::new(core, Some(notify)),
+            rc: ActorRc::new(core),
         })
     }
 
@@ -83,7 +83,7 @@ impl<A: 'static> Drop for ActorOwn<A> {
         if went_to_zero {
             let actor = self.actor.clone();
             self.actor
-                .defer(move |s| actor.terminate(s, StopCause::Dropped));
+                .defer(move |s| actor.terminate(s));
         }
     }
 }
@@ -337,10 +337,8 @@ impl<A> Actor<A> {
     // contained value if any.  The actor can never return from the
     // **Zombie** state.  The `died` value is sent to the
     // [`StopCause`] handler set up when the actor was created.
-    fn terminate(&self, s: &mut Stakker, died: StopCause) {
-        if let Some(notify) = self.rc.to_zombie(s) {
-            notify.ret(died);
-        }
+    fn terminate(&self, s: &mut Stakker) {
+        self.rc.to_zombie(s);
     }
 
     /// Apply a closure to the actor if it is in the **Prep** state,
@@ -426,35 +424,6 @@ impl<A> Clone for Actor<A> {
         Self {
             rc: self.rc.clone(),
         }
-    }
-}
-
-/// Indicates reason for actor termination
-///
-/// In case of failure, this is not intended to provide a full
-/// backtrace of actor failures leading up to this failure.  It only
-/// provides information on the immediate failure that occurred, to
-/// allow the actor receiving this indication to make a decision on
-/// what to do next.
-///
-/// To trace back exactly what happened, enable the **logger** feature
-/// and record the `Open` and `Close` events.
-pub enum StopCause {
-    /// Last owning reference to the actor was dropped
-    Dropped,
-}
-
-impl std::fmt::Display for StopCause {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Dropped => write!(f, "Actor was dropped"),
-        }
-    }
-}
-
-impl std::fmt::Debug for StopCause {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self)
     }
 }
 

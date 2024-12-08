@@ -3,7 +3,7 @@ use crate::actor::{Prep, State};
 use crate::cell::cell::{ActorCell, ActorCellOwner};
 use crate::queue::FnOnceQueue;
 use crate::rc::count::CountAndState;
-use crate::{Core, Deferrer, Ret, Stakker, StopCause};
+use crate::{Core, Deferrer, Stakker};
 use std::cell::Cell;
 use std::mem;
 use std::rc::Rc;
@@ -14,7 +14,6 @@ use std::rc::Rc;
 struct ActorBox<A> {
     // 16 bytes for Rc, plus ...
     strong: Cell<CountAndState>,          // 8
-    notify: Cell<Option<Ret<StopCause>>>, // 16
     deferrer: Deferrer,                   // 0 or 8
     inner: ActorCell<Inner<A>>, // 8 + A
 }
@@ -28,10 +27,9 @@ enum Inner<A> {
 pub(crate) struct ActorRc<A: 'static>(Rc<ActorBox<A>>);
 
 impl<A> ActorRc<A> {
-    pub fn new(core: &mut Core, notify: Option<Ret<StopCause>>) -> Self {
+    pub fn new(core: &mut Core) -> Self {
         Self(Rc::new(ActorBox {
             strong: Cell::new(CountAndState::new()),
-            notify: Cell::new(notify),
             inner: core.actor_maker.cell(Inner::Prep(Prep {
                 queue: FnOnceQueue::new(),
             })),
@@ -74,11 +72,10 @@ impl<A> ActorRc<A> {
             Inner::Zombie => *inner = Inner::Zombie,
         }
     }
-    pub fn to_zombie(&self, s: &mut Stakker) -> Option<Ret<StopCause>> {
+    pub fn to_zombie(&self, s: &mut Stakker) {
         self.strong()
             .replace(self.strong().get().set_state(State::Zombie));
         *s.actor_owner.rw(&self.0.inner) = Inner::Zombie;
-        self.0.notify.replace(None)
     }
     pub fn borrow_ready<'a>(&'a self, o: &'a mut ActorCellOwner) -> Option<&'a mut A> {
         match o.rw(&self.0.inner) {

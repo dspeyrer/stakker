@@ -113,18 +113,15 @@ macro_rules! indices {
 /// [`actor_new!`]: macro.actor_new.html
 #[macro_export]
 macro_rules! actor {
-    ($core:expr, $type:ident :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        let notify = $notify;
+    ($core:expr, $type:ident :: $init:ident($($x:expr),* $(,)? )) => {{
         let core = $core.access_core();
-        let actor = $crate::ActorOwn::<$type>::new(core, notify);
+        let actor = $crate::ActorOwn::<$type>::new(core);
         $crate::call!([actor], <$type>::$init($($x),*));
         actor
     }};
-    ($core:expr, <$type:ty> :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        let notify = $notify;
-        let parid = $core.access_log_id();
+    ($core:expr, <$type:ty> :: $init:ident($($x:expr),* $(,)? )) => {{
         let core = $core.access_core();
-        let actor = $crate::ActorOwn::<$type>::new(core, notify, parid);
+        let actor = $crate::ActorOwn::<$type>::new(core);
         $crate::call!([actor], <$type>::$init($($x),*));
         actor
     }};
@@ -157,10 +154,9 @@ macro_rules! actor {
 /// [`actor!`]: macro.actor.html
 #[macro_export]
 macro_rules! actor_new {
-    ($core:expr, $type:ty, $notify:expr) => {{
-        let notify = $notify;
+    ($core:expr, $type:ty) => {{
         let core = $core.access_core();
-        $crate::ActorOwn::<$type>::new(core, notify) // Expecting Cx, Core or Stakker ref
+        $crate::ActorOwn::<$type>::new(core) // Expecting Cx, Core or Stakker ref
     }};
 }
 
@@ -235,19 +231,15 @@ macro_rules! actor_new {
 /// [`ActorOwnAnon`]: struct.ActorOwnAnon.html
 #[macro_export]
 macro_rules! actor_of_trait {
-    ($core:expr, $trait:ident, $type:ident :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        let notify = $notify;
-        let parid = $core.access_log_id();
+    ($core:expr, $trait:ident, $type:ident :: $init:ident($($x:expr),* $(,)? )) => {{
         let core = $core.access_core();
-        let actor = $crate::ActorOwn::<$trait>::new(core, notify, parid);
+        let actor = $crate::ActorOwn::<$trait>::new(core);
         $crate::call!([actor], <$type>::$init($($x),*));
         actor
     }};
-    ($core:expr, $trait:ident, <$type:ty> :: $init:ident($($x:expr),* $(,)? ), $notify:expr) => {{
-        let notify = $notify;
-        let parid = $core.access_log_id();
+    ($core:expr, $trait:ident, <$type:ty> :: $init:ident($($x:expr),* $(,)? )) => {{
         let core = $core.access_core();
-        let actor = $crate::ActorOwn::<$trait>::new(core, notify, parid);
+        let actor = $crate::ActorOwn::<$trait>::new(core);
         $crate::call!([actor], <$type>::$init($($x),*));
         actor
     }};

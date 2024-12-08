@@ -45,6 +45,3 @@ multi-stakker = []
 
 # Force use of the inline Deferrer
 inline-deferrer = []
-
-# Ignored for backwards-compatibility.  `anymap` is now always enabled
-anymap = []
