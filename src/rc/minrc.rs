@@ -3,8 +3,7 @@ use std::marker::PhantomData;
 use std::ptr::NonNull;
 use crate::cell::cell::{ActorCell, ActorCellOwner};
 use crate::{Core, Deferrer, Stakker};
-use static_assertions::const_assert;
-use std::mem::{size_of, MaybeUninit};
+use std::mem::MaybeUninit;
 
 pub(crate) struct MinRc<T> {
     pub ptr: NonNull<MinRcBox<T>>,
@@ -12,25 +11,22 @@ pub(crate) struct MinRc<T> {
     phantomdata: PhantomData<*const T>,
 }
 
-pub struct MinRcBox<T> {
+pub struct MinRcBox<A> {
     pub count: Cell<usize>,
-    pub inner: ActorBox<T>,
+	pub strong: Cell<usize>,
+    pub deferrer: Deferrer,
+    pub inner: ActorCell<MaybeUninit<A>>,
 }
 
-impl<T> MinRc<T> {
+impl<A> MinRc<A> {
     #[inline]
-    fn rcbox(&self) -> &MinRcBox<T> {
+    fn rcbox(&self) -> &MinRcBox<A> {
         // Safe because MinRcBox is not freed until last ref has gone
         unsafe { self.ptr.as_ref() }
     }
-
-    #[inline]
-    pub fn inner(&self) -> &ActorBox<T> {
-        &self.rcbox().inner
-    }
 }
 
-impl<T> Clone for MinRc<T> {
+impl<A> Clone for MinRc<A> {
     fn clone(&self) -> Self {
         let rcbox = self.rcbox();
         rcbox.count.replace(rcbox.count.get().saturating_add(1));
@@ -41,7 +37,7 @@ impl<T> Clone for MinRc<T> {
     }
 }
 
-impl<T> Drop for MinRc<T> {
+impl<A> Drop for MinRc<A> {
     fn drop(&mut self) {
         // Locks on max value.  So this leaks the memory, which is
         // safe.  This can only happen if someone has already leaked
@@ -63,14 +59,6 @@ impl<T> Drop for MinRc<T> {
     }
 }
 
-pub(crate) struct ActorBox<A> {
-    pub strong: Cell<usize>,
-    pub deferrer: Deferrer,
-    pub inner: ActorCell<MaybeUninit<A>>,
-}
-
-const_assert!(size_of::<Deferrer>() <= size_of::<usize>());
-
 pub(crate) struct ActorRc<A: 'static>(pub(crate) MinRc<A>);
 
 impl<A> ActorRc<A> {
@@ -79,11 +67,9 @@ impl<A> ActorRc<A> {
 			MinRc {
 			ptr: NonNull::new(Box::into_raw(Box::new(MinRcBox {
 				count: Cell::new(1),
-				inner: ActorBox {
-					strong: Cell::new(0),
-					deferrer: core.deferrer(),
-					inner: core.actor_maker.cell(MaybeUninit::uninit()),
-				},
+				strong: Cell::new(0),
+				deferrer: core.deferrer(),
+				inner: core.actor_maker.cell(MaybeUninit::uninit()),
 			})))
 			.unwrap(),
 			phantomdata: PhantomData,
@@ -93,15 +79,15 @@ impl<A> ActorRc<A> {
     // Accessors for convenience
     #[inline]
     fn strong(&self) -> &Cell<usize> {
-        &self.0.inner().strong
+        &self.0.rcbox().strong
     }
     #[inline]
     fn inner(&self) -> &ActorCell<MaybeUninit<A>> {
-        &self.0.inner().inner
+        &self.0.rcbox().inner
     }
     #[inline]
     pub fn access_deferrer(&self) -> &Deferrer {
-        &self.0.inner().deferrer
+        &self.0.rcbox().deferrer
     }
 
     pub fn strong_inc(&self) {

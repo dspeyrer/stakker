@@ -24,7 +24,7 @@ impl<A: 'static> ActorOwn<A> {
 
 		unsafe {
 			let rcbox = actor.rc.0.ptr.as_mut();
-			rcbox.inner.inner.get_mut().write(val);
+			rcbox.inner.get_mut().write(val);
 		}
 
         ActorOwn::construct(actor)
