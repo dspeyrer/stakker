@@ -288,19 +288,8 @@ pub struct Actor<A: 'static> {
 
 impl<A> Actor<A> {
     #[inline]
-    pub fn new(core: &mut Core) -> Self {
+    fn new(core: &mut Core) -> Self {
        Self { rc: ActorRc::new(core) }
-    }
-
-    /// Apply a closure to the actor if it is in the **Prep** state,
-    /// otherwise do nothing.  This is used to implement deferred prep
-    /// calls.
-    #[inline]
-    pub fn init(&self, s: &mut Stakker, f: impl FnOnce(&mut Cx<'_, A>) -> A) -> ActorOwn<A> {
-        let mut cx = Cx::new(&mut s.core, self);
-        let val = f(&mut cx);
-        self.rc.to_ready(s, val);
-        ActorOwn::construct(self.clone())
     }
 
     /// Apply a closure to the actor when it reaches the **Ready**

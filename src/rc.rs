@@ -74,10 +74,6 @@ impl<A> ActorRc<A> {
 		self.strong().get() != 0
 	}
 
-	pub fn to_ready(&self, s: &mut Stakker, val: A) {
-		s.actor_owner.rw(self.inner()).write(val);
-	}
-
 	pub unsafe fn to_zombie(&self, s: &mut Stakker) {
 		s.actor_owner.rw(self.inner()).assume_init_drop();
 	}
