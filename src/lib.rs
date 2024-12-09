@@ -470,12 +470,11 @@
 // TODO: Illustrate Fwd in the tutorial example, e.g. make println!
 // output go via a Fwd
 
-pub use crate::core::{Core, Stakker};
+pub use core::{Core, Stakker};
 pub use actor::{Actor, ActorOwn, ActorOwnAnon, Cx};
 pub use deferrer::Deferrer;
 pub use fwd::Fwd;
 pub use ret::Ret;
-pub use share::{Share, ShareWeak};
 pub use timers::{FixedTimerKey, MaxTimerKey, MinTimerKey};
 
 // Trait checks
@@ -485,11 +484,9 @@ static_assertions::assert_not_impl_any!(Cx<'_, u8>: Send, Sync, Copy, Clone);
 static_assertions::assert_not_impl_any!(Ret<u8>: Send, Sync, Copy, Clone);
 static_assertions::assert_not_impl_any!(Actor<u8>: Send, Sync, Copy);
 static_assertions::assert_not_impl_any!(Deferrer: Send, Sync, Copy);
-static_assertions::assert_not_impl_any!(Share<u8>: Send, Sync, Copy);
 static_assertions::assert_not_impl_any!(Fwd<u8>: Send, Sync, Copy);
 static_assertions::assert_impl_all!(Actor<u8>: Clone);
 static_assertions::assert_impl_all!(Deferrer: Clone);
-static_assertions::assert_impl_all!(Share<u8>: Clone);
 static_assertions::assert_impl_all!(FixedTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MaxTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MinTimerKey: Copy, Clone);
@@ -503,5 +500,4 @@ mod macros;
 mod queue;
 mod rc;
 mod ret;
-mod share;
 mod timers;

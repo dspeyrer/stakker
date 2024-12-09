@@ -16,11 +16,3 @@ impl ActorCellMaker {
 pub(crate) fn new_actor_cell_owner() -> (ActorCellOwner, ActorCellMaker) {
     (TCellOwner::new(), ActorCellMaker)
 }
-
-pub(crate) struct ShareMarker;
-pub(crate) type ShareCell<T> = TCell<ShareMarker, T>;
-pub(crate) type ShareCellOwner = TCellOwner<ShareMarker>;
-
-pub(crate) fn new_share_cell_owner() -> ShareCellOwner {
-    TCellOwner::new()
-}

@@ -1,11 +1,7 @@
-use crate::cell::{new_actor_cell_owner, new_share_cell_owner};
-use crate::cell::{ActorCellMaker, ActorCellOwner, ShareCellOwner};
+use crate::cell::{ActorCellMaker, ActorCellOwner, new_actor_cell_owner};
 use crate::queue::FnOnceQueue;
 use crate::timers::Timers;
-use crate::{
-    Deferrer, FixedTimerKey, MaxTimerKey,
-    MinTimerKey, Share,
-};
+use crate::{Deferrer, FixedTimerKey, MaxTimerKey, MinTimerKey};
 use std::collections::VecDeque;
 use std::mem;
 use std::ops::{Deref, DerefMut};
@@ -215,7 +211,6 @@ pub struct Core {
     #[allow(clippy::type_complexity)]
     idle_queue: VecDeque<Box<dyn FnOnce(&mut Stakker) + 'static>>,
     timers: Timers<Stakker>,
-    pub(crate) sharecell_owner: ShareCellOwner,
     pub(crate) actor_maker: ActorCellMaker,
     systime: Option<SystemTime>,
     start_instant: Instant,
@@ -238,7 +233,6 @@ impl Core {
             lazy_queue: FnOnceQueue::new(),
             idle_queue: VecDeque::new(),
             timers: Timers::new(now),
-            sharecell_owner: new_share_cell_owner(),
             actor_maker,
             systime: None,
             start_instant: now,
@@ -479,34 +473,7 @@ impl Core {
         self.deferrer.clone()
     }
 
-    /// Borrow two [`Share`] instances mutably at the same time.  This
-    /// will panic if they are the same instance.
-    ///
-    /// [`Share`]: struct.Share.html
-    #[inline]
-    pub fn share_rw2<'a, T, U>(
-        &'a mut self,
-        s1: &'a Share<T>,
-        s2: &'a Share<U>,
-    ) -> (&'a mut T, &'a mut U) {
-        self.sharecell_owner.rw2(&s1.rc, &s2.rc)
-    }
-
-    /// Borrow three [`Share`] instances mutably at the same time.
-    /// This will panic if any two are the same instance.
-    ///
-    /// [`Share`]: struct.Share.html
-    #[inline]
-    pub fn share_rw3<'a, T, U, V>(
-        &'a mut self,
-        s1: &'a Share<T>,
-        s2: &'a Share<U>,
-        s3: &'a Share<V>,
-    ) -> (&'a mut T, &'a mut U, &'a mut V) {
-        self.sharecell_owner.rw3(&s1.rc, &s2.rc, &s3.rc)
-    }
-
-    /// Used in macros to get a [`Core`] reference
+	/// Used in macros to get a [`Core`] reference
     ///
     /// [`Core`]: struct.Core.html
     #[inline]
