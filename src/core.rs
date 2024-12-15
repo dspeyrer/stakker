@@ -18,30 +18,44 @@ use std::time::{Duration, Instant, SystemTime};
 ///
 /// [`Core`]: struct.Core.html
 /// [`Stakker`]: struct.Stakker.html
-pub struct Stakker {
-    pub(crate) core: Core,
+pub struct Stakker<A: 'static> {
+    pub(crate) core: Core<A>,
+	app: A,
     pub(crate) actor_owner: ActorCellOwner,
-    alt_queues: Option<(FnOnceQueue<Stakker>, FnOnceQueue<Stakker>)>,
+    alt_queues: Option<(FnOnceQueue<Stakker<A>>, FnOnceQueue<Stakker<A>>)>,
     recreate_queues_time: Instant,
 }
 
-impl Stakker {
+impl<A> Stakker<A> {
     /// Construct a [`Stakker`] instance.  Whether more than one
     /// instance can be created in each process or thread depends on
     /// the [Cargo features](index.html#cargo-features) enabled.
     ///
     /// [`Stakker`]: struct.Stakker.html
-    pub fn new(now: Instant) -> Self {
-        FnOnceQueue::<Stakker>::sanity_check();
+    pub fn new(now: Instant, f: impl FnOnce(&mut Core<A>) -> A) -> Self {
+        FnOnceQueue::<Self>::sanity_check();
         // Do this first to get the uniqueness checks to fail early,
         let (actor_owner, actor_maker) = new_actor_cell_owner();
+		let mut core = Core::new(now, actor_maker);
+
+		let app = f(&mut core);
+
         Self {
-            core: Core::new(now, actor_maker),
+            core,
+			app,
             actor_owner,
             alt_queues: Some((FnOnceQueue::new(), FnOnceQueue::new())),
             recreate_queues_time: now + Duration::from_secs(60),
         }
     }
+
+	pub fn app(&self) -> &A {
+		&self.app
+	}
+
+	pub fn app_mut(&mut self) -> &mut A {
+		&mut self.app
+	}
 
     /// Return the next timer expiry time, or None
     pub fn next_expiry(&mut self) -> Option<Instant> {
@@ -160,21 +174,21 @@ impl Stakker {
     }
 }
 
-impl Deref for Stakker {
-    type Target = Core;
+impl<A> Deref for Stakker<A> {
+    type Target = Core<A>;
 
-    fn deref(&self) -> &Core {
+    fn deref(&self) -> &Core<A> {
         &self.core
     }
 }
 
-impl DerefMut for Stakker {
-    fn deref_mut(&mut self) -> &mut Core {
+impl<A> DerefMut for Stakker<A> {
+    fn deref_mut(&mut self) -> &mut Core<A> {
         &mut self.core
     }
 }
 
-impl Drop for Stakker {
+impl<A> Drop for Stakker<A> {
     fn drop(&mut self) {
         // The defer queue may contain items that have circular
         // references back to the defer queue via a Deferrer, which
@@ -204,19 +218,19 @@ impl Drop for Stakker {
 /// [`Core`]: struct.Core.html
 /// [`Cx`]: struct.Cx.html
 /// [`Stakker`]: struct.Stakker.html
-pub struct Core {
+pub struct Core<A: 'static> {
     now: Instant,
-    pub(crate) deferrer: Deferrer,
-    lazy_queue: FnOnceQueue<Stakker>,
+    pub(crate) deferrer: Deferrer<A>,
+    lazy_queue: FnOnceQueue<Stakker<A>>,
     #[allow(clippy::type_complexity)]
-    idle_queue: VecDeque<Box<dyn FnOnce(&mut Stakker) + 'static>>,
-    timers: Timers<Stakker>,
+    idle_queue: VecDeque<Box<dyn FnOnce(&mut Stakker<A>) + 'static>>,
+    timers: Timers<Stakker<A>>,
     pub(crate) actor_maker: ActorCellMaker,
     systime: Option<SystemTime>,
     start_instant: Instant,
 }
 
-impl Core {
+impl<A> Core<A> {
     pub(crate) fn new(now: Instant, actor_maker: ActorCellMaker) -> Self {
         let deferrer = Deferrer::new();
         // Intentionally drop any queued items belonging to a previous
@@ -280,7 +294,7 @@ impl Core {
     ///
     /// [`call!`]: macro.call.html
     #[inline]
-    pub fn defer(&mut self, f: impl FnOnce(&mut Stakker) + 'static) {
+    pub fn defer(&mut self, f: impl FnOnce(&mut Stakker<A>) + 'static) {
         self.deferrer.defer(f);
     }
 
@@ -293,7 +307,7 @@ impl Core {
     ///
     /// [`lazy!`]: macro.lazy.html
     #[inline]
-    pub fn lazy(&mut self, f: impl FnOnce(&mut Stakker) + 'static) {
+    pub fn lazy(&mut self, f: impl FnOnce(&mut Stakker<A>) + 'static) {
         self.lazy_queue.push(f);
     }
 
@@ -306,7 +320,7 @@ impl Core {
     ///
     /// [`idle!`]: macro.idle.html
     #[inline]
-    pub fn idle(&mut self, f: impl FnOnce(&mut Stakker) + 'static) {
+    pub fn idle(&mut self, f: impl FnOnce(&mut Stakker<A>) + 'static) {
         self.idle_queue.push_back(Box::new(f));
     }
 
@@ -320,7 +334,7 @@ impl Core {
     pub fn after(
         &mut self,
         dur: Duration,
-        f: impl FnOnce(&mut Stakker) + 'static,
+        f: impl FnOnce(&mut Stakker<A>) + 'static,
     ) -> FixedTimerKey {
         self.timers.add(self.now + dur, Box::new(f))
     }
@@ -334,7 +348,7 @@ impl Core {
     pub fn timer_add(
         &mut self,
         expiry: Instant,
-        f: impl FnOnce(&mut Stakker) + 'static,
+        f: impl FnOnce(&mut Stakker<A>) + 'static,
     ) -> FixedTimerKey {
         self.timers.add(expiry, Box::new(f))
     }
@@ -363,7 +377,7 @@ impl Core {
     pub fn timer_max_add(
         &mut self,
         expiry: Instant,
-        f: impl FnOnce(&mut Stakker) + 'static,
+        f: impl FnOnce(&mut Stakker<A>) + 'static,
     ) -> MaxTimerKey {
         self.timers.add_max(expiry, Box::new(f))
     }
@@ -420,7 +434,7 @@ impl Core {
     pub fn timer_min_add(
         &mut self,
         expiry: Instant,
-        f: impl FnOnce(&mut Stakker) + 'static,
+        f: impl FnOnce(&mut Stakker<A>) + 'static,
     ) -> MinTimerKey {
         self.timers.add_min(expiry, Box::new(f))
     }
@@ -468,8 +482,8 @@ impl Core {
     ///
     /// [`Core`]: struct.Core.html
     /// [`Deferrer`]: struct.Deferrer.html
-    pub fn deferrer(&self) -> Deferrer {
-        assert!(mem::size_of::<usize>() >= mem::size_of::<Deferrer>());
+    pub fn deferrer(&self) -> Deferrer<A> {
+        assert!(mem::size_of::<usize>() >= mem::size_of::<Deferrer<A>>());
         self.deferrer.clone()
     }
 
@@ -477,7 +491,7 @@ impl Core {
     ///
     /// [`Core`]: struct.Core.html
     #[inline]
-    pub fn access_core(&mut self) -> &mut Core {
+    pub fn access_core(&mut self) -> &mut Core<A> {
         self
     }
 
@@ -485,7 +499,7 @@ impl Core {
     ///
     /// [`Deferrer`]: struct.Deferrer.html
     #[inline]
-    pub fn access_deferrer(&self) -> &Deferrer {
+    pub fn access_deferrer(&self) -> &Deferrer<A> {
         &self.deferrer
     }
 }

@@ -66,9 +66,9 @@ impl<M> Fwd<M> {
     /// [`Ret`]: struct.Ret.html
     #[allow(clippy::wrong_self_convention)]
     #[inline]
-    pub fn to_actor<A: 'static>(
-        actor: Actor<A>,
-        f: impl Fn(&mut A, &mut Cx<'_, A>, M) + Copy + 'static,
+    pub fn to_actor<A: 'static, T: 'static>(
+        actor: Actor<A, T>,
+        f: impl Fn(&mut A, &mut Cx<'_, A, T>, M) + Copy + 'static,
     ) -> Self {
         // This relies on closures being inlined.  We expect this to
         // result in just two fully-inlined closures: one boxed and

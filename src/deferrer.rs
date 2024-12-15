@@ -1,7 +1,7 @@
 use crate::queue::FnOnceQueue;
 use crate::Stakker;
 use std::marker::PhantomData;
-use std::mem;
+use std::ptr;
 use std::mem::MaybeUninit;
 use std::sync::Once;
 use std::thread::ThreadId;
@@ -13,23 +13,34 @@ static ONCE: Once = Once::new();
 // remains constant.
 static mut LOCKED_TO_THREAD: Option<ThreadId> = None;
 
-// QUEUE is only ever accessed by the thread registered in
-// LOCKED_TO_THREAD, which is guaranteed by the checks below.
-//
-// Due to problems making FnOnceQueue::new() const in queue/boxed.rs
-// (due to compiler complaining about `&mut` in the type created by
-// Vec::new()), we can't initialise this here.  MaybeUninit is used
-// because all the code that accesses it can only run after
-// LOCKED_TO_THREAD and QUEUE are initialised, so at that point we can
-// assume that it is initialised without doing any checks, for
-// efficiency.
-static mut QUEUE: MaybeUninit<FnOnceQueue<Stakker>> = MaybeUninit::uninit();
-
 // Use *const to make it !Send and !Sync
-#[derive(Clone)]
-pub struct Deferrer(PhantomData<*const u8>);
+pub struct Deferrer<A>(PhantomData<*const A>);
 
-impl Deferrer {
+impl<A> Clone for Deferrer<A> {
+	fn clone(&self) -> Self {
+		*self
+	}
+}
+
+impl<A> Copy for Deferrer<A> {}
+
+impl<A: 'static> Deferrer<A> {
+	fn queue() -> *mut FnOnceQueue<Stakker<A>> {
+		// QUEUE is only ever accessed by the thread registered in
+		// LOCKED_TO_THREAD, which is guaranteed by the checks below.
+		//
+		// Due to problems making FnOnceQueue::new() const in queue/boxed.rs
+		// (due to compiler complaining about `&mut` in the type created by
+		// Vec::new()), we can't initialise this here.  MaybeUninit is used
+		// because all the code that accesses it can only run after
+		// LOCKED_TO_THREAD and QUEUE are initialised, so at that point we can
+		// assume that it is initialised without doing any checks, for
+		// efficiency.
+		static mut QUEUE: MaybeUninit<FnOnceQueue<()>> = MaybeUninit::uninit();
+
+		&raw mut QUEUE as _
+	}
+
     pub(crate) fn new() -> Self {
         // Safety: Once LOCKED_TO_THREAD is set to a ThreadId, QUEUE
         // and TASK will only be accessed from that thread.  This is
@@ -41,7 +52,7 @@ impl Deferrer {
         unsafe {
             ONCE.call_once(|| {
                 LOCKED_TO_THREAD = Some(tid);
-                QUEUE.write(FnOnceQueue::new());
+                Self::queue().write(FnOnceQueue::new());
             });
             assert_eq!(
                 LOCKED_TO_THREAD,
@@ -53,30 +64,30 @@ impl Deferrer {
         Self(PhantomData)
     }
 
-    pub(crate) fn swap_queue(&self, queue: &mut FnOnceQueue<Stakker>) {
+    pub(crate) fn swap_queue(&self, queue: &mut FnOnceQueue<Stakker<A>>) {
         // Safety: The running thread has exclusive access to QUEUE;
         // see above.  The operation doesn't call into any method
         // which might also attempt to access the same global.
         // This code cannot be called before QUEUE is initialised.
         unsafe {
-            mem::swap(queue, QUEUE.assume_init_mut());
+        	ptr::swap(queue, Self::queue());
         }
     }
 
     // Set the queue and discard the old value
     #[inline]
-    pub(crate) fn set_queue(&self, mut queue: FnOnceQueue<Stakker>) {
+    pub(crate) fn set_queue(&self, mut queue: FnOnceQueue<Stakker<A>>) {
         self.swap_queue(&mut queue);
     }
 
     #[inline]
-    pub fn defer(&self, f: impl FnOnce(&mut Stakker) + 'static) {
+    pub fn defer(&self, f: impl FnOnce(&mut Stakker<A>) + 'static) {
         // Safety: The running thread has exclusive access to QUEUE;
         // see above.  The operation doesn't call into any method
         // which might also attempt to access the same global.
         // This code cannot be called before QUEUE is initialised.
         unsafe {
-            QUEUE.assume_init_mut().push(f);
+            (*Self::queue()).push(f);
         };
     }
 }

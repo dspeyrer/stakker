@@ -29,8 +29,8 @@
 /// equivalent to `cx: &mut Cx<'_, OtherType>`.
 #[macro_export]
 macro_rules! CX {
-    () => { &mut $crate::Cx<'_, Self> };
-    ($other:ty) => { &mut $crate::Cx<'_, $other> };
+    ($app:ty) => { &mut $crate::Cx<'_, Self, $app> };
+    ($app:ty, $other:ty) => { &mut $crate::Cx<'_, $other, $app> };
 }
 
 // Generate lists of indices from lists of `tt` AST objects.  This is
@@ -115,13 +115,11 @@ macro_rules! indices {
 macro_rules! actor {
     ($core:expr, $type:ident :: $init:ident($($x:expr),* $(,)? )) => {{
         let core = $core.access_core();
-        $crate::ActorOwn::<$type>::new(core, |c| <$type>::$init(c $(, $x)*))
+        $crate::ActorOwn::<$type, _>::new(core, |c| <$type>::$init(c $(, $x)*))
     }};
     ($core:expr, <$type:ty> :: $init:ident($($x:expr),* $(,)? )) => {{
-        let core = $core.access_core();
-        let actor = $crate::ActorOwn::<$type>::new(core, |c| );
-        $crate::call!([actor], <$type>::$init($($x),*));
-        actor
+		let core = $core.access_core();
+		$crate::ActorOwn::<$type, _>::new(core, |c| <$type>::$init(c $(, $x)*))
     }};
 }
 
@@ -246,8 +244,8 @@ macro_rules! generic_call {
     // Closures
     ($handler:ident $hargs:tt $access:ident;
      [$cx:expr], |$this:pat_param, $cxid:pat_param| $body:expr) => {{
-         let cb = move |$this: &mut Self, $cxid: &mut $crate::Cx<'_, Self>| $body;
-         let cx: &mut $crate::Cx<'_, Self> = $cx;  // Expecting Cx<Self> ref
+         let cb = move |$this: &mut Self, $cxid: &mut $crate::Cx<'_, Self, _>| $body;
+         let cx: &mut $crate::Cx<'_, Self, _> = $cx;  // Expecting Cx<Self> ref
          let this = cx.this().clone();
          let core = $cx.access_core();
          $crate::$handler!($hargs core; move |s| this.apply(s, cb))
@@ -738,14 +736,14 @@ macro_rules! generic_fwd {
     }};
     // Calling closures
     ($handler:ident; [$cx:expr], |$this:pat_param, $cxid:pat_param, $arg:ident : $t:ty| $($body:tt)+) => {{
-        let cx: &mut $crate::Cx<'_, _> = $cx;  // Expecting Cx ref
+        let cx: &mut $crate::Cx<'_, _, _> = $cx;  // Expecting Cx ref
         let actor = cx.this().clone();
         $crate::$handler!(ready actor;
                            move |$this, $cxid, $arg: $t| $($body)*;
                            std::compile_error!("`ret_to!` with a closure requires a single Option argument"))
     }};
     ($handler:ident; [$cx:expr], |$this:pat_param, $cxid:pat_param $(, $arg:ident : $t:ty)*| $($body:tt)+) => {{
-        let cx: &mut $crate::Cx<'_, _> = $cx;  // Expecting Cx ref
+        let cx: &mut $crate::Cx<'_, _, _> = $cx;  // Expecting Cx ref
         let actor = cx.this().clone();
         $crate::$handler!(ready actor;
                            move |$this, $cxid, ($($arg),*): ($($t),*)| $($body)*;
@@ -936,7 +934,7 @@ macro_rules! fwd_nop {
 #[macro_export]
 macro_rules! ret_to {
     ([$cx:expr], |$this:pat_param, $cxid:pat_param, $arg:ident : Option<$t:ty>| $($body:tt)+) => {{
-        let cx: &mut $crate::Cx<'_, _> = $cx;  // Expecting Cx ref
+        let cx: &mut $crate::Cx<'_, _, _> = $cx;  // Expecting Cx ref
         let actor = cx.this().clone();
         $crate::Ret::to_actor(actor, move |$this, $cxid, $arg: Option<$t>| $($body)*)
     }};

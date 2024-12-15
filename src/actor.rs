@@ -11,13 +11,13 @@ use std::ops::{Deref, DerefMut};
 /// results.  To get another owning reference, use `.owned()`.
 ///
 /// [`Actor`]: struct.Actor.html
-pub struct ActorOwn<A: 'static> {
-    actor: Actor<A>,
+pub struct ActorOwn<A: 'static, T: 'static> {
+    actor: Actor<A, T>,
 }
 
-impl<A: 'static> ActorOwn<A> {
-	pub fn new(core: &mut Core, f: impl FnOnce(&mut Cx<'_, A>) -> A) -> Self {
-		let mut actor: Actor<A> = Actor::new(core);
+impl<A: 'static, T> ActorOwn<A, T> {
+	pub fn new(core: &mut Core<T>, f: impl FnOnce(&mut Cx<'_, A, T>) -> A) -> Self {
+		let mut actor: Actor<A, T> = Actor::new(core);
 
 		let mut cx = Cx::new(core, &actor);
         let val = f(&mut cx);
@@ -30,7 +30,7 @@ impl<A: 'static> ActorOwn<A> {
         ActorOwn::construct(actor)
 	}
 
-    fn construct(actor: Actor<A>) -> Self {
+    fn construct(actor: Actor<A, T>) -> Self {
         actor.rc.strong_inc();
         Self { actor }
     }
@@ -38,7 +38,7 @@ impl<A: 'static> ActorOwn<A> {
     /// Create an additional owning reference to this actor.  When the
     /// last owning reference is dropped, the actor is terminated,
     /// even when there are other references active.
-    pub fn owned(&self) -> ActorOwn<A> {
+    pub fn owned(&self) -> ActorOwn<A, T> {
         ActorOwn::construct(self.actor.clone())
     }
 
@@ -51,21 +51,21 @@ impl<A: 'static> ActorOwn<A> {
     }
 }
 
-impl<A: 'static> Deref for ActorOwn<A> {
-    type Target = Actor<A>;
+impl<A: 'static, T> Deref for ActorOwn<A, T> {
+    type Target = Actor<A, T>;
 
-    fn deref(&self) -> &Actor<A> {
+    fn deref(&self) -> &Actor<A, T> {
         &self.actor
     }
 }
 
-impl<A: 'static> DerefMut for ActorOwn<A> {
-    fn deref_mut(&mut self) -> &mut Actor<A> {
+impl<A: 'static, T> DerefMut for ActorOwn<A, T> {
+    fn deref_mut(&mut self) -> &mut Actor<A, T> {
         &mut self.actor
     }
 }
 
-impl<A: 'static> Drop for ActorOwn<A> {
+impl<A: 'static, T> Drop for ActorOwn<A, T> {
     fn drop(&mut self) {
         let went_to_zero = self.actor.rc.strong_dec();
         if !went_to_zero {
@@ -142,9 +142,9 @@ impl<A: 'static> Drop for ActorOwn<A> {
 #[allow(dead_code)]
 pub struct ActorOwnAnon(Box<dyn ActorOwnAnonTrait>);
 trait ActorOwnAnonTrait {}
-impl<T: 'static> ActorOwnAnonTrait for ActorOwn<T> {}
+impl<T: 'static, A: 'static> ActorOwnAnonTrait for ActorOwn<T, A> {}
 impl ActorOwnAnon {
-    pub fn new<T: 'static>(actorown: ActorOwn<T>) -> Self {
+    pub fn new<T: 'static, A>(actorown: ActorOwn<T, A>) -> Self {
         Self(Box::new(actorown))
     }
 }
@@ -282,13 +282,13 @@ impl ActorOwnAnon {
 /// [`StopCause`]: enum.StopCause.html
 /// [`fail!`]: macro.fail.html
 /// [`kill!`]: macro.kill.html
-pub struct Actor<A: 'static> {
-    rc: ActorRc<A>,
+pub struct Actor<A: 'static, T> {
+    rc: ActorRc<A, T>,
 }
 
-impl<A> Actor<A> {
+impl<A, T: 'static> Actor<A, T> {
     #[inline]
-    fn new(core: &mut Core) -> Self {
+    fn new(core: &mut Core<T>) -> Self {
        Self { rc: ActorRc::new(core) }
     }
 
@@ -298,7 +298,7 @@ impl<A> Actor<A> {
     /// **Prep** state, then it queues the operation instead of
     /// executing it.  This is used to implement deferred ready calls.
     #[inline]
-    pub fn apply(&self, s: &mut Stakker, f: impl FnOnce(&mut A, &mut Cx<'_, A>)) {
+    pub fn apply(&self, s: &mut Stakker<T>, f: impl FnOnce(&mut A, &mut Cx<'_, A, T>)) {
         if let Some(val) = self.rc.borrow_ready(&mut s.actor_owner) {
             let mut cx = Cx::new(&mut s.core, self);
             f(val, &mut cx);
@@ -313,8 +313,8 @@ impl<A> Actor<A> {
     #[inline]
     pub fn query<R>(
         &self,
-        s: &mut Stakker,
-        f: impl FnOnce(&mut A, &mut Cx<'_, A>) -> R,
+        s: &mut Stakker<T>,
+        f: impl FnOnce(&mut A, &mut Cx<'_, A, T>) -> R,
     ) -> Option<R> {
         if let Some(val) = self.rc.borrow_ready(&mut s.actor_owner) {
             let mut cx = Cx::new(&mut s.core, self);
@@ -332,7 +332,7 @@ impl<A> Actor<A> {
     /// [`Core`]: struct.Core.html
     /// [`Deferrer`]: struct.Deferrer.html
     #[inline]
-    pub fn defer(&self, f: impl FnOnce(&mut Stakker) + 'static) {
+    pub fn defer(&self, f: impl FnOnce(&mut Stakker<T>) + 'static) {
         self.rc.access_deferrer().defer(f);
     }
 
@@ -340,7 +340,7 @@ impl<A> Actor<A> {
     ///
     /// [`Deferrer`]: struct.Deferrer.html
     #[inline]
-    pub fn access_deferrer(&self) -> &Deferrer {
+    pub fn access_deferrer(&self) -> &Deferrer<T> {
         self.rc.access_deferrer()
     }
 
@@ -353,7 +353,7 @@ impl<A> Actor<A> {
     }
 }
 
-impl<A> Clone for Actor<A> {
+impl<A, T> Clone for Actor<A, T> {
     fn clone(&self) -> Self {
         Self {
             rc: self.rc.clone(),
@@ -372,14 +372,14 @@ impl<A> Clone for Actor<A> {
 /// [`Cx::this`]: struct.Cx.html#method.this
 /// [`fail!`]: macro.fail.html
 /// [`stop!`]: macro.stop.html
-pub struct Cx<'a, A: 'static> {
-    pub(crate) core: &'a mut Core,
-    pub(crate) this: &'a Actor<A>,
+pub struct Cx<'a, A: 'static, T: 'static> {
+    pub(crate) core: &'a mut Core<T>,
+    pub(crate) this: &'a Actor<A, T>,
 }
 
-impl<'a, A> Cx<'a, A> {
+impl<'a, A, T> Cx<'a, A, T> {
     #[inline]
-    pub(super) fn new(core: &'a mut Core, this: &'a Actor<A>) -> Self {
+    pub(super) fn new(core: &'a mut Core<T>, this: &'a Actor<A, T>) -> Self {
         Self {
             this,
             core,
@@ -390,7 +390,7 @@ impl<'a, A> Cx<'a, A> {
     /// longer-lived reference to the actor, then use
     /// `cx.this().clone()`.
     #[inline]
-    pub fn this(&self) -> &Actor<A> {
+    pub fn this(&self) -> &Actor<A, T> {
         self.this
 	}
 
@@ -398,21 +398,21 @@ impl<'a, A> Cx<'a, A> {
     ///
     /// [`Actor`]: struct.Actor.html
     #[inline]
-    pub fn access_actor(&self) -> &Actor<A> {
+    pub fn access_actor(&self) -> &Actor<A,  T> {
         self.this
     }
 }
 
-impl<'a, A> Deref for Cx<'a, A> {
-    type Target = Core;
+impl<'a, A, T> Deref for Cx<'a, A, T> {
+    type Target = Core<T>;
 
-    fn deref(&self) -> &Core {
+    fn deref(&self) -> &Core<T> {
         self.core
     }
 }
 
-impl<'a, A> DerefMut for Cx<'a, A> {
-    fn deref_mut(&mut self) -> &mut Core {
+impl<'a, A, T> DerefMut for Cx<'a, A, T> {
+    fn deref_mut(&mut self) -> &mut Core<T> {
         self.core
     }
 }

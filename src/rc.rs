@@ -6,21 +6,21 @@ use std::ptr::NonNull;
 use crate::cell::{ActorCell, ActorCellOwner};
 use crate::{Core, Deferrer, Stakker};
 
-pub(crate) struct ActorRc<T> {
-	pub ptr: NonNull<ActorBox<T>>,
+pub(crate) struct ActorRc<T, A> {
+	pub ptr: NonNull<ActorBox<T, A>>,
 	// Use *const to make it !Send and !Sync
 	phantomdata: PhantomData<*const T>,
 }
 
-pub struct ActorBox<A> {
+pub struct ActorBox<A, T> {
 	pub count: Cell<usize>,
 	pub strong: Cell<usize>,
-	pub deferrer: Deferrer,
+	pub deferrer: Deferrer<T>,
 	pub inner: ActorCell<MaybeUninit<A>>,
 }
 
-impl<A> ActorRc<A> {
-	pub fn new(core: &mut Core) -> Self {
+impl<A, T> ActorRc<A, T> {
+	pub fn new(core: &mut Core<T>) -> Self {
 		Self {
 			ptr: NonNull::new(Box::into_raw(Box::new(ActorBox {
 				count: Cell::new(1),
@@ -34,7 +34,7 @@ impl<A> ActorRc<A> {
 	}
 
 	#[inline]
-	fn rcbox(&self) -> &ActorBox<A> {
+	fn rcbox(&self) -> &ActorBox<A, T> {
 		// Safe because MinRcBox is not freed until last ref has gone
 		unsafe { self.ptr.as_ref() }
 	}
@@ -49,7 +49,7 @@ impl<A> ActorRc<A> {
 		&self.rcbox().inner
 	}
 	#[inline]
-	pub fn access_deferrer(&self) -> &Deferrer {
+	pub fn access_deferrer(&self) -> &Deferrer<T> {
 		&self.rcbox().deferrer
 	}
 
@@ -74,7 +74,7 @@ impl<A> ActorRc<A> {
 		self.strong().get() != 0
 	}
 
-	pub unsafe fn to_zombie(&self, s: &mut Stakker) {
+	pub unsafe fn to_zombie(&self, s: &mut Stakker<T>) {
 		s.actor_owner.rw(self.inner()).assume_init_drop();
 	}
 
@@ -87,7 +87,7 @@ impl<A> ActorRc<A> {
 	}
 }
 
-impl<A> Clone for ActorRc<A> {
+impl<A, T> Clone for ActorRc<A, T> {
 	fn clone(&self) -> Self {
 		let rcbox = self.rcbox();
 		rcbox.count.replace(rcbox.count.get().saturating_add(1));
@@ -95,7 +95,7 @@ impl<A> Clone for ActorRc<A> {
 	}
 }
 
-impl<A> Drop for ActorRc<A> {
+impl<A, T> Drop for ActorRc<A, T> {
 	fn drop(&mut self) {
 		// Locks on max value.  So this leaks the memory, which is
 		// safe.  This can only happen if someone has already leaked

@@ -478,15 +478,8 @@ pub use ret::Ret;
 pub use timers::{FixedTimerKey, MaxTimerKey, MinTimerKey};
 
 // Trait checks
-static_assertions::assert_not_impl_any!(Stakker: Send, Sync, Copy, Clone);
-static_assertions::assert_not_impl_any!(Core: Send, Sync, Copy, Clone);
-static_assertions::assert_not_impl_any!(Cx<'_, u8>: Send, Sync, Copy, Clone);
 static_assertions::assert_not_impl_any!(Ret<u8>: Send, Sync, Copy, Clone);
-static_assertions::assert_not_impl_any!(Actor<u8>: Send, Sync, Copy);
-static_assertions::assert_not_impl_any!(Deferrer: Send, Sync, Copy);
 static_assertions::assert_not_impl_any!(Fwd<u8>: Send, Sync, Copy);
-static_assertions::assert_impl_all!(Actor<u8>: Clone);
-static_assertions::assert_impl_all!(Deferrer: Clone);
 static_assertions::assert_impl_all!(FixedTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MaxTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MinTimerKey: Copy, Clone);

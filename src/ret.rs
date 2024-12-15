@@ -67,9 +67,9 @@ impl<M> Ret<M> {
     /// [`Ret`]: struct.Ret.html
     #[allow(clippy::wrong_self_convention)]
     #[inline]
-    pub fn to_actor<A: 'static>(
-        actor: Actor<A>,
-        f: impl FnOnce(&mut A, &mut Cx<'_, A>, Option<M>) + 'static,
+    pub fn to_actor<A: 'static, T: 'static>(
+        actor: Actor<A, T>,
+        f: impl FnOnce(&mut A, &mut Cx<'_, A, T>, Option<M>) + 'static,
     ) -> Self {
         // This relies on closures being inlined.  We expect this to
         // result in just two fully-inlined closures: one boxed and
@@ -86,9 +86,9 @@ impl<M> Ret<M> {
     ///
     /// [`Ret`]: struct.Ret.html
     #[inline]
-    pub fn some_to_actor<A: 'static>(
-        actor: Actor<A>,
-        f: impl FnOnce(&mut A, &mut Cx<'_, A>, M) + 'static,
+    pub fn some_to_actor<A: 'static, T: 'static>(
+        actor: Actor<A, T>,
+        f: impl FnOnce(&mut A, &mut Cx<'_, A, T>, M) + 'static,
     ) -> Self {
         Self::new(move |m| {
             if let Some(m) = m {
