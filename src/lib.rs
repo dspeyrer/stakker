@@ -486,7 +486,6 @@ static_assertions::assert_impl_all!(MinTimerKey: Copy, Clone);
 mod core;
 mod deferrer;
 mod fwd;
-mod macros;
 mod queue;
 mod ret;
 mod timers;

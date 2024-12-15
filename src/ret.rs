@@ -61,6 +61,15 @@ impl<M> Ret<M> {
         Self(Some(Box::new(f)))
     }
 
+	#[inline]
+    pub fn some(f: impl FnOnce(M) + 'static) -> Self {
+        Self(Some(Box::new(|m| {
+			if let Some(m) = m {
+				f(m)
+			}
+		})))
+    }
+
     /// Create a [`Ret`] instance that panics with the given message
     /// when called
     ///

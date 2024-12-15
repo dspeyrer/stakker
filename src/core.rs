@@ -414,6 +414,18 @@ impl<A> Core<A> {
         self.timers.max_is_active(key)
     }
 
+	#[inline]
+	pub fn timer_max(
+		&mut self,
+		key: &mut MaxTimerKey,
+		expiry: Instant,
+		f: impl FnOnce(&mut Stakker<A>) + 'static
+	) {
+		if !self.timer_max_upd(*key, expiry) {
+            *key = self.timer_max_add(expiry, f);
+        }
+	}
+
     /// Add a "Min" timer, which expires at the smallest (earliest)
     /// expiry time provided.  See [`MinTimerKey`] for the
     /// characteristics of this timer.  Returns a key that can be used
@@ -472,6 +484,18 @@ impl<A> Core<A> {
     pub fn timer_min_active(&mut self, key: MinTimerKey) -> bool {
         self.timers.min_is_active(key)
     }
+
+	#[inline]
+	pub fn timer_min(
+		&mut self,
+		key: &mut MinTimerKey,
+		expiry: Instant,
+		f: impl FnOnce(&mut Stakker<A>) + 'static
+	) {
+		if !self.timer_min_upd(*key, expiry) {
+            *key = self.timer_min_add(expiry, f);
+        }
+	}
 
 	/// Get a new [`Deferrer`] instance which can be used to defer
     /// calls to the main queue from contexts in the same thread which
