@@ -1,4 +1,3 @@
-use crate::{Actor, Cx};
 use static_assertions::assert_eq_size;
 
 // TODO: Consider `Ret` with built-in timeout that returns None if a
@@ -60,42 +59,6 @@ impl<M> Ret<M> {
     #[inline]
     pub fn new(f: impl FnOnce(Option<M>) + 'static) -> Self {
         Self(Some(Box::new(f)))
-    }
-
-    /// Create a [`Ret`] instance that queues a call to an actor.
-    ///
-    /// [`Ret`]: struct.Ret.html
-    #[allow(clippy::wrong_self_convention)]
-    #[inline]
-    pub fn to_actor<A: 'static, T: 'static>(
-        actor: Actor<A, T>,
-        f: impl FnOnce(&mut A, &mut Cx<'_, A, T>, Option<M>) + 'static,
-    ) -> Self {
-        // This relies on closures being inlined.  We expect this to
-        // result in just two fully-inlined closures: one boxed and
-        // returned as the [`Ret`] value, the other appended to the
-        // defer queue when that is called.
-        Self::new(move |m| {
-            let actor2 = actor.clone();
-            actor.defer(move |s| actor2.apply(s, move |a, cx| f(a, cx, m)));
-        })
-    }
-
-    /// Create a [`Ret`] instance that queues a call to an actor if a
-    /// value is returned, but not if the [`Ret`] instance is dropped.
-    ///
-    /// [`Ret`]: struct.Ret.html
-    #[inline]
-    pub fn some_to_actor<A: 'static, T: 'static>(
-        actor: Actor<A, T>,
-        f: impl FnOnce(&mut A, &mut Cx<'_, A, T>, M) + 'static,
-    ) -> Self {
-        Self::new(move |m| {
-            if let Some(m) = m {
-                let actor2 = actor.clone();
-                actor.defer(move |s| actor2.apply(s, move |a, cx| f(a, cx, m)));
-            }
-        })
     }
 
     /// Create a [`Ret`] instance that panics with the given message

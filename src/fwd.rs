@@ -1,4 +1,3 @@
-use crate::{Actor, Cx};
 use static_assertions::assert_eq_size;
 
 /// Forwarder for messages of type `M`
@@ -55,29 +54,6 @@ impl<M> Fwd<M> {
     #[inline]
     pub fn new(f: impl Fn(M) + 'static) -> Self {
         Self(Box::new(f))
-    }
-
-    /// Create a [`Fwd`] instance that queues calls to an actor.  The
-    /// `Fn` provided must be `Copy` because on each invocation a new
-    /// copy is made and put on the queue.  Use [`Ret`] instead if
-    /// this is too restrictive.
-    ///
-    /// [`Fwd`]: struct.Fwd.html
-    /// [`Ret`]: struct.Ret.html
-    #[allow(clippy::wrong_self_convention)]
-    #[inline]
-    pub fn to_actor<A: 'static, T: 'static>(
-        actor: Actor<A, T>,
-        f: impl Fn(&mut A, &mut Cx<'_, A, T>, M) + Copy + 'static,
-    ) -> Self {
-        // This relies on closures being inlined.  We expect this to
-        // result in just two fully-inlined closures: one boxed and
-        // returned as the Fwd value, the other appended to the defer
-        // queue when that is called.
-        Self::new(move |m| {
-            let actor2 = actor.clone();
-            actor.defer(move |s| actor2.apply(s, move |a, cx| f(a, cx, m)));
-        })
     }
 
     /// Create a [`Fwd`] instance that panics with the given message

@@ -1,4 +1,3 @@
-use crate::cell::{ActorCellMaker, ActorCellOwner, new_actor_cell_owner};
 use crate::queue::FnOnceQueue;
 use crate::timers::Timers;
 use crate::{Deferrer, FixedTimerKey, MaxTimerKey, MinTimerKey};
@@ -21,7 +20,6 @@ use std::time::{Duration, Instant, SystemTime};
 pub struct Stakker<A: 'static> {
     pub(crate) core: Core<A>,
 	app: A,
-    pub(crate) actor_owner: ActorCellOwner,
     alt_queues: Option<(FnOnceQueue<Stakker<A>>, FnOnceQueue<Stakker<A>>)>,
     recreate_queues_time: Instant,
 }
@@ -34,16 +32,13 @@ impl<A> Stakker<A> {
     /// [`Stakker`]: struct.Stakker.html
     pub fn new(now: Instant, f: impl FnOnce(&mut Core<A>) -> A) -> Self {
         FnOnceQueue::<Self>::sanity_check();
-        // Do this first to get the uniqueness checks to fail early,
-        let (actor_owner, actor_maker) = new_actor_cell_owner();
-		let mut core = Core::new(now, actor_maker);
+		let mut core = Core::new(now);
 
 		let app = f(&mut core);
 
         Self {
             core,
 			app,
-            actor_owner,
             alt_queues: Some((FnOnceQueue::new(), FnOnceQueue::new())),
             recreate_queues_time: now + Duration::from_secs(60),
         }
@@ -55,6 +50,10 @@ impl<A> Stakker<A> {
 
 	pub fn app_mut(&mut self) -> &mut A {
 		&mut self.app
+	}
+
+	pub fn split(&mut self) -> (&mut A, &mut Core<A>) {
+		(&mut self.app, &mut self.core)
 	}
 
     /// Return the next timer expiry time, or None
@@ -225,13 +224,12 @@ pub struct Core<A: 'static> {
     #[allow(clippy::type_complexity)]
     idle_queue: VecDeque<Box<dyn FnOnce(&mut Stakker<A>) + 'static>>,
     timers: Timers<Stakker<A>>,
-    pub(crate) actor_maker: ActorCellMaker,
     systime: Option<SystemTime>,
     start_instant: Instant,
 }
 
 impl<A> Core<A> {
-    pub(crate) fn new(now: Instant, actor_maker: ActorCellMaker) -> Self {
+    pub(crate) fn new(now: Instant) -> Self {
         let deferrer = Deferrer::new();
         // Intentionally drop any queued items belonging to a previous
         // Stakker.  This is to align the behaviour between the three
@@ -247,7 +245,6 @@ impl<A> Core<A> {
             lazy_queue: FnOnceQueue::new(),
             idle_queue: VecDeque::new(),
             timers: Timers::new(now),
-            actor_maker,
             systime: None,
             start_instant: now,
         }

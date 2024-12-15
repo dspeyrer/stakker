@@ -471,7 +471,6 @@
 // output go via a Fwd
 
 pub use core::{Core, Stakker};
-pub use actor::{Actor, ActorOwn, ActorOwnAnon, Cx};
 pub use deferrer::Deferrer;
 pub use fwd::Fwd;
 pub use ret::Ret;
@@ -484,13 +483,10 @@ static_assertions::assert_impl_all!(FixedTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MaxTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MinTimerKey: Copy, Clone);
 
-mod actor;
-mod cell;
 mod core;
 mod deferrer;
 mod fwd;
 mod macros;
 mod queue;
-mod rc;
 mod ret;
 mod timers;
