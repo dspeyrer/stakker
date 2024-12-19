@@ -472,20 +472,17 @@
 
 pub use core::{Core, Stakker};
 pub use deferrer::Deferrer;
-pub use fwd::Fwd;
 pub use ret::Ret;
 pub use timers::{FixedTimerKey, MaxTimerKey, MinTimerKey};
 
 // Trait checks
 static_assertions::assert_not_impl_any!(Ret<u8>: Send, Sync, Copy, Clone);
-static_assertions::assert_not_impl_any!(Fwd<u8>: Send, Sync, Copy);
 static_assertions::assert_impl_all!(FixedTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MaxTimerKey: Copy, Clone);
 static_assertions::assert_impl_all!(MinTimerKey: Copy, Clone);
 
 mod core;
 mod deferrer;
-mod fwd;
 mod queue;
 mod ret;
 mod timers;

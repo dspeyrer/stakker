@@ -69,20 +69,6 @@ impl<M> Ret<M> {
 			}
 		})))
     }
-
-    /// Create a [`Ret`] instance that panics with the given message
-    /// when called
-    ///
-    /// [`Ret`]: struct.Ret.html
-    #[inline]
-    pub fn panic(msg: impl Into<String>) -> Self {
-        let msg: String = msg.into();
-        Self::new(move |m| {
-            if m.is_some() {
-                panic!("{}", msg);
-            }
-        })
-    }
 }
 
 impl<M> Drop for Ret<M> {
