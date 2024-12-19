@@ -18,6 +18,3 @@ categories = [ "asynchronous", "concurrency", "data-structures" ]
 
 [badges]
 maintenance = { status = "actively-developed" }
-
-[dependencies]
-static_assertions = "1.0"

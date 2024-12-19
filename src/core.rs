@@ -1,6 +1,6 @@
 use crate::queue::FnOnceQueue;
 use crate::timers::Timers;
-use crate::{Deferrer, FixedTimerKey, MaxTimerKey, MinTimerKey};
+use crate::{Deferrer, FixedTimerKey, MaxTimerKey};
 use std::collections::VecDeque;
 use std::mem;
 use std::ops::{Deref, DerefMut};
@@ -423,77 +423,6 @@ impl<A> Core<A> {
 	) {
 		if !self.timer_max_upd(*key, expiry) {
             *key = self.timer_max_add(expiry, f);
-        }
-	}
-
-    /// Add a "Min" timer, which expires at the smallest (earliest)
-    /// expiry time provided.  See [`MinTimerKey`] for the
-    /// characteristics of this timer.  Returns a key that can be used
-    /// to delete or modify the timer.
-    ///
-    /// See also the [`timer_min!`] macro, which may be more
-    /// convenient as it combines [`Core::timer_min_add`] and
-    /// [`Core::timer_min_upd`].
-    ///
-    /// [`Core::timer_min_add`]: struct.Core.html#method.timer_min_add
-    /// [`Core::timer_min_upd`]: struct.Core.html#method.timer_min_upd
-    /// [`MinTimerKey`]: struct.MinTimerKey.html
-    /// [`timer_min!`]: macro.timer_min.html
-    #[inline]
-    pub fn timer_min_add(
-        &mut self,
-        expiry: Instant,
-        f: impl FnOnce(&mut Stakker<A>) + 'static,
-    ) -> MinTimerKey {
-        self.timers.add_min(expiry, Box::new(f))
-    }
-
-    /// Update a "Min" timer with a new expiry time.  It will be used
-    /// as the new expiry time only if it is earlier than the current
-    /// expiry time.  This call is designed to be very cheap to call
-    /// frequently, so long as the change is within the wiggle-room
-    /// allowed.  Otherwise it causes the working timer to be deleted
-    /// and added again, readjusting the wiggle-room accordingly.
-    ///
-    /// Returns `true` on success, `false` if timer no longer exists
-    /// (i.e. it expired or was deleted)
-    ///
-    /// See also the [`timer_min!`] macro, which may be more
-    /// convenient as it combines [`Core::timer_min_add`] and
-    /// [`Core::timer_min_upd`].
-    ///
-    /// [`Core::timer_min_add`]: struct.Core.html#method.timer_min_add
-    /// [`Core::timer_min_upd`]: struct.Core.html#method.timer_min_upd
-    /// [`timer_min!`]: macro.timer_min.html
-    #[inline]
-    pub fn timer_min_upd(&mut self, key: MinTimerKey, expiry: Instant) -> bool {
-        self.timers.mod_min(key, expiry)
-    }
-
-    /// Delete a "Min" timer.  Returns `true` on success, `false` if
-    /// timer no longer exists (i.e. it expired or was deleted)
-    #[inline]
-    pub fn timer_min_del(&mut self, key: MinTimerKey) -> bool {
-        self.timers.del_min(key)
-    }
-
-    /// Check whether a "Min" timer is active.  Returns `true` if it
-    /// exists and is active, `false` if it expired or was deleted or
-    /// never existed
-    #[inline]
-    pub fn timer_min_active(&mut self, key: MinTimerKey) -> bool {
-        self.timers.min_is_active(key)
-    }
-
-	#[inline]
-	pub fn timer_min(
-		&mut self,
-		key: &mut MinTimerKey,
-		expiry: Instant,
-		f: impl FnOnce(&mut Stakker<A>) + 'static
-	) {
-		if !self.timer_min_upd(*key, expiry) {
-            *key = self.timer_min_add(expiry, f);
         }
 	}
 

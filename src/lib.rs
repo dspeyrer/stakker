@@ -472,12 +472,7 @@
 
 pub use core::{Core, Stakker};
 pub use deferrer::Deferrer;
-pub use timers::{FixedTimerKey, MaxTimerKey, MinTimerKey};
-
-// Trait checks
-static_assertions::assert_impl_all!(FixedTimerKey: Copy, Clone);
-static_assertions::assert_impl_all!(MaxTimerKey: Copy, Clone);
-static_assertions::assert_impl_all!(MinTimerKey: Copy, Clone);
+pub use timers::{FixedTimerKey, MaxTimerKey};
 
 mod core;
 mod deferrer;

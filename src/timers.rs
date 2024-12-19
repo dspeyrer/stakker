@@ -66,32 +66,6 @@ pub struct MaxTimerKey {
     gen: u32,  // Generation
 }
 
-/// Timer key for a Min timer
-///
-/// Used by the [`timer_min!`] macro and the `timer_min_*` methods in
-/// [`Core`].  It can be used to delete a timer or change its expiry
-/// time.  It is plain `Copy` data, 8 bytes long.  Note that the key
-/// should only be used on this same **Stakker** instance.  If it is
-/// used on another then it might cause a panic.
-///
-/// A "min" timer is intended for use where the end-time is an
-/// estimate and where that estimate is progressively improved over
-/// time.  The end-time is approached asymptotically to allow
-/// wiggle-room without having to update the underlying timer too many
-/// times, e.g. a 60s timer uses 5 timers in sequence, adjusting as it
-/// goes according to the latest estimate: ~15s before, ~4s before,
-/// ~1s before, ~0.125s before, then end-time itself.  So for example
-/// in the first 45s, the timer can accomodate up to 15s of change in
-/// the end-time without having to delete a timer.
-///
-/// [`Core`]: struct.Core.html
-/// [`timer_min!`]: macro.timer_min.html
-#[derive(Copy, Clone, Eq, PartialEq, Default, Debug)]
-pub struct MinTimerKey {
-    slot: u32, // Slot number
-    gen: u32,  // Generation
-}
-
 // `Instant` converted cheaply into a `u64` by reducing the accuracy.
 // This is `(secs << 16) + (nanos >> 14)`.  Nanos take values 0..61036
 // in the low 16 bits, giving resolution of ~0.016ms.  This means
@@ -208,7 +182,6 @@ struct VarTimer {
 
 enum VarItem {
     Max(VarTimer),
-    Min(VarTimer),
     Free(Option<u32>), // Free slot with link to next
 }
 
@@ -284,18 +257,6 @@ impl<S: 'static> Timers<S> {
                         } else {
                             // Set time to current expiry time
                             vt.curr = vt.expiry.min(self.now.add_secs(0x7FFF));
-                            self.queue
-                                .insert(TimerKey::new(vt.curr.wt(), key.slot), bfn);
-                        }
-                    }
-                    VarItem::Min(ref mut vt) => {
-                        if vt.expiry <= target_now {
-                            queue.push_box(bfn);
-                            self.free_slot(key.slot);
-                        } else {
-                            // Set timer to 75% current expiry time
-                            vt.curr =
-                                rounded_75point(self.now, vt.expiry.min(self.now.add_secs(0x7FFF)));
                             self.queue
                                 .insert(TimerKey::new(vt.curr.wt(), key.slot), bfn);
                         }
@@ -449,107 +410,4 @@ impl<S: 'static> Timers<S> {
             false
         }
     }
-
-    // Add a Min timer, which expires at the smallest (earliest)
-    // expiry time it has been given.  A Min timer allows its expiry
-    // time to be modified efficiently after creation, without having
-    // to insert or delete timers from the queue most of the time, so
-    // the `mod_min` method can be called frequently.
-    //
-    // This timer attempts to approach the end-time asymptotically, so
-    // that if the expiry time is changed to an earlier time, that can
-    // be absorbed without having to delete a timer.  For very large
-    // changes, a timer will have to be deleted, though, but small
-    // changes after that will be absorbed.
-    pub(crate) fn add_min(&mut self, expiry_time: Instant, bfn: BoxedFnOnce<S>) -> MinTimerKey {
-        let expiry = Time::new_ceil(expiry_time, self.t0);
-        let curr = rounded_75point(
-            self.now.inc(),
-            expiry.max(self.now.inc()).min(self.now.add_secs(0x7FFF)),
-        );
-        let (slot, gen) = self.alloc_slot(VarItem::Min(VarTimer { expiry, curr }));
-        self.queue.insert(TimerKey::new(curr.wt(), slot), bfn);
-        MinTimerKey { slot, gen }
-    }
-
-    /// Modify a Min timer.  This is a quick operation.  Returns:
-    /// true: success, false: timer no longer exists (i.e. it expired
-    /// or was deleted)
-    pub(crate) fn mod_min(&mut self, mk: MinTimerKey, expiry_time: Instant) -> bool {
-        let expiry = Time::new_ceil(expiry_time, self.t0);
-        if let Some(slot) = self.var.get_mut(mk.slot as usize) {
-            if slot.gen == mk.gen {
-                if let VarItem::Min(ref mut vt) = slot.item {
-                    if expiry < vt.expiry {
-                        vt.expiry = expiry;
-                        if expiry < vt.curr {
-                            // Delete old timer, set a new one
-                            let bfn = self
-                                .queue
-                                .remove(&TimerKey::new(vt.curr.wt(), mk.slot))
-                                .unwrap();
-                            vt.curr = rounded_75point(
-                                self.now.inc(),
-                                expiry.min(self.now.add_secs(0x7FFF)),
-                            );
-                            self.queue.insert(TimerKey::new(vt.curr.wt(), mk.slot), bfn);
-                        }
-                    }
-                    return true;
-                }
-            }
-        }
-        false
-    }
-
-    /// Delete a Min timer.  Returns: true: success, false: timer no
-    /// longer exists (i.e. it expired or was deleted)
-    pub(crate) fn del_min(&mut self, mk: MinTimerKey) -> bool {
-        if let Some(slot) = self.var.get_mut(mk.slot as usize) {
-            if slot.gen == mk.gen {
-                if let VarItem::Min(ref vt) = slot.item {
-                    self.queue.remove(&TimerKey::new(vt.curr.wt(), mk.slot));
-                    self.free_slot(mk.slot);
-                    return true;
-                }
-            }
-        }
-        false
-    }
-
-    // Check whether a min timer is still active
-    pub(crate) fn min_is_active(&self, mk: MinTimerKey) -> bool {
-        if let Some(slot) = self.var.get(mk.slot as usize) {
-            slot.gen == mk.gen
-        } else {
-            false
-        }
-    }
-}
-
-// Take a 75% point and round up to fixed units to try and get a lot
-// of Min timers all expiring and updating at the same time, to be
-// more cache-friendly when there are lot of timers running.  Go
-// straight to target when we get within 500ms of it.
-fn rounded_75point(t0: Time, t1: Time) -> Time {
-    // Calc approx 75%-point and gap; worst-case error is
-    // (65536-61036)/61036 seconds (== 74ms).
-    let p75 = (t0.0 + 3 * t1.0) >> 2;
-    let gap = t1.0 - t0.0;
-    if gap < 0x8000 {
-        //println!("p75 {:08X} gap {:08X}", p75, gap);
-        return t1; // Below 500ms approx, go straight to target
-    }
-
-    // Round up 75%-point by about 1/8 to 1/16 of gap.  For example
-    // gap of 1s (0x10000) gives max rounding of 0x1FFF, which is max
-    // 125ms.  Or gap of 0.999s (0xFF??) gives rounding of 0x0FFF,
-    // which is max 62ms (this is the smallest rounding value).
-    let round = u64::max_value() >> gap.leading_zeros() >> 4;
-    let mut rv = ((p75 - 1) | round) + 1;
-    if (rv & 0xFFFF) >= 61036 {
-        rv = (rv & !0xFFFF) + 0x10000;
-    }
-    //println!("p75 {:08X} gap {:08X} round {:08X} out {:08X}", p75, gap, round, rv);
-    Time(rv)
 }
