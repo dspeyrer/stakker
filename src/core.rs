@@ -20,7 +20,7 @@ use std::time::{Duration, Instant, SystemTime};
 pub struct Stakker<A: 'static> {
     pub(crate) core: Core<A>,
 	app: A,
-    alt_queues: Option<(FnOnceQueue<Stakker<A>>, FnOnceQueue<Stakker<A>>)>,
+    alt_queue: Option<FnOnceQueue<Stakker<A>>>,
     recreate_queues_time: Instant,
 }
 
@@ -39,7 +39,7 @@ impl<A> Stakker<A> {
         Self {
             core,
 			app,
-            alt_queues: Some((FnOnceQueue::new(), FnOnceQueue::new())),
+            alt_queue: Some(FnOnceQueue::new()),
             recreate_queues_time: now + Duration::from_secs(60),
         }
     }
@@ -127,8 +127,8 @@ impl<A> Stakker<A> {
         // them.  (Also the borrow checker complains.)
 
         // Run main queue and timers
-        let (mut alt_main, mut alt_lazy) =
-            (self.alt_queues.take()).expect("Previous run call must have panicked");
+        let mut alt_main =
+            (self.alt_queue.take()).expect("Previous run call must have panicked");
         self.core.deferrer.swap_queue(&mut alt_main);
         if now > self.core.now {
             self.core.now = now;
@@ -139,23 +139,16 @@ impl<A> Stakker<A> {
         // Keep running main and lazy queues until exhaustion
         loop {
             self.core.deferrer.swap_queue(&mut alt_main);
-            if !alt_main.is_empty() {
-                alt_main.execute(self);
-                continue;
+            if alt_main.is_empty() {
+				break;
             }
-            mem::swap(&mut self.core.lazy_queue, &mut alt_lazy);
-            if !alt_lazy.is_empty() {
-                alt_lazy.execute(self);
-                continue;
-            }
-            break;
+			alt_main.execute(self);
         }
-        self.alt_queues = Some((alt_main, alt_lazy));
+        self.alt_queue = Some(alt_main);
 
         // Recreate the queues?  They will all be empty at this point.
         if now > self.recreate_queues_time {
-            self.alt_queues = Some((FnOnceQueue::new(), FnOnceQueue::new()));
-            self.core.lazy_queue = FnOnceQueue::new();
+            self.alt_queue = Some(FnOnceQueue::new());
             self.core.deferrer.set_queue(FnOnceQueue::new());
             self.recreate_queues_time = now + Duration::from_secs(60);
         }
@@ -220,8 +213,6 @@ impl<A> Drop for Stakker<A> {
 pub struct Core<A: 'static> {
     now: Instant,
     pub(crate) deferrer: Deferrer<A>,
-    lazy_queue: FnOnceQueue<Stakker<A>>,
-    #[allow(clippy::type_complexity)]
     idle_queue: VecDeque<Box<dyn FnOnce(&mut Stakker<A>) + 'static>>,
     timers: Timers<Stakker<A>>,
     systime: Option<SystemTime>,
@@ -242,7 +233,6 @@ impl<A> Core<A> {
         Self {
             now,
             deferrer,
-            lazy_queue: FnOnceQueue::new(),
             idle_queue: VecDeque::new(),
             timers: Timers::new(now),
             systime: None,
@@ -293,19 +283,6 @@ impl<A> Core<A> {
     #[inline]
     pub fn defer(&mut self, f: impl FnOnce(&mut Stakker<A>) + 'static) {
         self.deferrer.defer(f);
-    }
-
-    /// Defer an operation to executed soon, but lazily.  It goes onto
-    /// a lower priority queue executed once the normal defer queue
-    /// has been completely cleared (including any further deferred
-    /// items added whilst clearing that queue).  This can be used for
-    /// flushing data generated in this batch of processing, for
-    /// example.  See also the [`lazy!`] macro.
-    ///
-    /// [`lazy!`]: macro.lazy.html
-    #[inline]
-    pub fn lazy(&mut self, f: impl FnOnce(&mut Stakker<A>) + 'static) {
-        self.lazy_queue.push(f);
     }
 
     /// Defer an operation to be executed when this process next
