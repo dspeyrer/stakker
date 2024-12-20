@@ -1,5 +1,5 @@
 use crate::queue::FnOnceQueue;
-use crate::Stakker;
+use crate::{Core, Stakker};
 use std::marker::PhantomData;
 use std::ptr;
 use std::sync::atomic::AtomicBool;
@@ -47,13 +47,13 @@ impl<A: 'static> Deferrer<A> {
     }
 
     #[inline]
-    pub fn defer(&self, f: impl FnOnce(&mut Stakker<A>) + 'static) {
+    pub fn defer(&self, f: impl FnOnce(&mut A, &mut Core<A>) + 'static) {
         // Safety: The running thread has exclusive access to QUEUE;
         // see above.  The operation doesn't call into any method
         // which might also attempt to access the same global.
         // This code cannot be called before QUEUE is initialised.
         unsafe {
-            (*Self::queue()).push(f);
+            (*Self::queue()).push(|s| f(&mut s.app, &mut s.core));
         };
     }
 }

@@ -19,7 +19,7 @@ use std::time::{Duration, Instant, SystemTime};
 /// [`Stakker`]: struct.Stakker.html
 pub struct Stakker<A: 'static> {
     pub(crate) core: Core<A>,
-	app: A,
+	pub(crate) app: A,
     alt_queue: Option<FnOnceQueue<Stakker<A>>>,
     recreate_queues_time: Instant,
 }
@@ -43,18 +43,6 @@ impl<A> Stakker<A> {
             recreate_queues_time: now + Duration::from_secs(60),
         }
     }
-
-	pub fn app(&self) -> &A {
-		&self.app
-	}
-
-	pub fn app_mut(&mut self) -> &mut A {
-		&mut self.app
-	}
-
-	pub fn split(&mut self) -> (&mut A, &mut Core<A>) {
-		(&mut self.app, &mut self.core)
-	}
 
     /// Return the next timer expiry time, or None
     pub fn next_expiry(&mut self) -> Option<Instant> {
@@ -112,7 +100,7 @@ impl<A> Stakker<A> {
     pub fn run(&mut self, now: Instant, idle: bool) -> bool {
         if idle {
             if let Some(cb) = self.idle_queue.pop_front() {
-                cb(self);
+                cb(&mut self.app, &mut self.core);
             }
         }
 
@@ -213,7 +201,7 @@ impl<A> Drop for Stakker<A> {
 pub struct Core<A: 'static> {
     now: Instant,
     pub(crate) deferrer: Deferrer<A>,
-    idle_queue: VecDeque<Box<dyn FnOnce(&mut Stakker<A>) + 'static>>,
+    idle_queue: VecDeque<Box<dyn FnOnce(&mut A, &mut Core<A>) + 'static>>,
     timers: Timers<Stakker<A>>,
     systime: Option<SystemTime>,
     start_instant: Instant,
@@ -275,16 +263,6 @@ impl<A> Core<A> {
         self.start_instant
     }
 
-    /// Defer an operation to be executed later.  It is put on the
-    /// main queue, and run as soon all operations preceding it have
-    /// been executed.  See also the [`call!`] macro.
-    ///
-    /// [`call!`]: macro.call.html
-    #[inline]
-    pub fn defer(&mut self, f: impl FnOnce(&mut Stakker<A>) + 'static) {
-        self.deferrer.defer(f);
-    }
-
     /// Defer an operation to be executed when this process next
     /// becomes idle, i.e. when all other queues are empty and there
     /// is no I/O to process.  This can be used to implement
@@ -294,7 +272,7 @@ impl<A> Core<A> {
     ///
     /// [`idle!`]: macro.idle.html
     #[inline]
-    pub fn idle(&mut self, f: impl FnOnce(&mut Stakker<A>) + 'static) {
+    pub fn idle(&mut self, f: impl FnOnce(&mut A, &mut Core<A>) + 'static) {
         self.idle_queue.push_back(Box::new(f));
     }
 
@@ -308,9 +286,9 @@ impl<A> Core<A> {
     pub fn after(
         &mut self,
         dur: Duration,
-        f: impl FnOnce(&mut Stakker<A>) + 'static,
+        f: impl FnOnce(&mut A, &mut Core<A>) + 'static,
     ) -> FixedTimerKey {
-        self.timers.add(self.now + dur, Box::new(f))
+        self.timers.add(self.now + dur, Box::new(|s| f(&mut s.app, &mut s.core)))
     }
 
     /// Add a fixed timer that expires at the given time.  Returns a
@@ -322,9 +300,9 @@ impl<A> Core<A> {
     pub fn timer_add(
         &mut self,
         expiry: Instant,
-        f: impl FnOnce(&mut Stakker<A>) + 'static,
+        f: impl FnOnce(&mut A, &mut Core<A>) + 'static,
     ) -> FixedTimerKey {
-        self.timers.add(expiry, Box::new(f))
+        self.timers.add(expiry, Box::new(|s| f(&mut s.app, &mut s.core)))
     }
 
     /// Delete a fixed timer.  Returns `true` on success, `false` if
@@ -351,9 +329,9 @@ impl<A> Core<A> {
     pub fn timer_max_add(
         &mut self,
         expiry: Instant,
-        f: impl FnOnce(&mut Stakker<A>) + 'static,
+        f: impl FnOnce(&mut A, &mut Core<A>) + 'static,
     ) -> MaxTimerKey {
-        self.timers.add_max(expiry, Box::new(f))
+        self.timers.add_max(expiry, Box::new(|s| f(&mut s.app, &mut s.core)))
     }
 
     /// Update a "Max" timer with a new expiry time.  It will be used
@@ -396,7 +374,7 @@ impl<A> Core<A> {
 		&mut self,
 		key: &mut MaxTimerKey,
 		expiry: Instant,
-		f: impl FnOnce(&mut Stakker<A>) + 'static
+		f: impl FnOnce(&mut A, &mut Core<A>) + 'static
 	) {
 		if !self.timer_max_upd(*key, expiry) {
             *key = self.timer_max_add(expiry, f);
@@ -412,21 +390,5 @@ impl<A> Core<A> {
     pub fn deferrer(&self) -> Deferrer<A> {
         assert!(mem::size_of::<usize>() >= mem::size_of::<Deferrer<A>>());
         self.deferrer.clone()
-    }
-
-	/// Used in macros to get a [`Core`] reference
-    ///
-    /// [`Core`]: struct.Core.html
-    #[inline]
-    pub fn access_core(&mut self) -> &mut Core<A> {
-        self
-    }
-
-    /// Used in macros to get a [`Deferrer`] reference
-    ///
-    /// [`Deferrer`]: struct.Deferrer.html
-    #[inline]
-    pub fn access_deferrer(&self) -> &Deferrer<A> {
-        &self.deferrer
     }
 }
