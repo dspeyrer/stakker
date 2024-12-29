@@ -1,4 +1,4 @@
-use crate::{Core, Stakker};
+use crate::Core;
 use std::cmp::Ordering;
 use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
@@ -195,7 +195,7 @@ pub(crate) type BoxedFnOnce<A> = Box<dyn FnOnce(&mut A, &mut Core<A>) + 'static>
 // Timers
 pub(crate) struct Timers<A: 'static> {
     // Base time against which all other times are measured
-    t0: Instant,
+    pub t0: Instant,
     // The last `now` value we were given, relative to `t0`.  All
     // times in the `queue` will be within ~9 hours of this time.
     now: Time,
@@ -231,39 +231,33 @@ impl<S: 'static> Timers<S> {
 
     /// Advance 'now' to a new value, expiring timers to the provided
     /// queue
-    pub(crate) fn advance(stakker: &mut Stakker<S>, now: Instant) {
-		let mut this = &mut stakker.timers;
-
-        let target_now = Time::new_floor(now, this.t0);
-        while this.now < target_now {
+    pub(crate) fn advance(cx: &mut Core<S>, app: &mut S, now: Instant) {
+        let target_now = Time::new_floor(now, cx.timers.t0);
+        while cx.timers.now < target_now {
 			// Advance in steps of max 0x7FFF seconds to avoid
             // skipping timers in the queue
-            let now = this.now.add_secs(0x7FFF).min(target_now);
+            let now = cx.timers.now.add_secs(0x7FFF).min(target_now);
             let key = TimerKey::new(WrapTime(now.wt().0 + 1), 0);
-            let rest = this.queue.split_off(&key);
-            let head = mem::replace(&mut this.queue, rest);
-            this.now = now;
+            let rest = cx.timers.queue.split_off(&key);
+            let head = mem::replace(&mut cx.timers.queue, rest);
+            cx.timers.now = now;
 
             for (key, bfn) in head {
                 if key.slot >= 0x8000_0000 {
 					// Fixed timer
-					bfn(&mut stakker.app, &mut stakker.core);
-					this = &mut stakker.timers;
-
+					bfn(app, cx);
                     continue;
                 }
-                let slot = &mut this.var[key.slot as usize];
+                let slot = &mut cx.timers.var[key.slot as usize];
                 match slot.item {
                     VarItem::Max(ref mut vt) => {
                         if vt.expiry <= target_now {
-							bfn(&mut stakker.app, &mut stakker.core);
-							this = &mut stakker.timers;
-
-                            this.free_slot(key.slot);
+							bfn(app, cx);
+                            cx.timers.free_slot(key.slot);
                         } else {
                             // Set time to current expiry time
-                            vt.curr = vt.expiry.min(this.now.add_secs(0x7FFF));
-                            this.queue
+                            vt.curr = vt.expiry.min(cx.timers.now.add_secs(0x7FFF));
+                            cx.timers.queue
                                 .insert(TimerKey::new(vt.curr.wt(), key.slot), bfn);
                         }
                     }

@@ -470,7 +470,7 @@
 // TODO: Illustrate Fwd in the tutorial example, e.g. make println!
 // output go via a Fwd
 
-pub use core::{Core, Stakker};
+pub use core::Core;
 pub use timers::{FixedTimerKey, MaxTimerKey};
 
 mod core;

@@ -1,82 +1,44 @@
 use crate::timers::Timers;
 use crate::{FixedTimerKey, MaxTimerKey};
 use std::collections::VecDeque;
-use std::ops::{Deref, DerefMut};
 use std::time::{Duration, Instant, SystemTime};
 
-/// The external interface to the actor runtime
+/// Core operations available from both [`Stakker`] and [`Cx`] objects
 ///
-/// This contains all the queues and timers, and controls access to
-/// the state of all the actors.  It also provides the interface to
-/// control all this from outside the runtime, i.e. it provides the
-/// calls used by an event loop.  The [`Stakker`] instance itself is
-/// not accessible from actors due to borrowing restrictions.  It
-/// derefs to a [`Core`] reference through auto-deref or `*stakker`.
+/// Both [`Stakker`] and [`Cx`] references auto-dereference to a
+/// [`Core`] reference, so typically either of those can be used
+/// wherever a [`Core`] reference is required.
 ///
 /// [`Core`]: struct.Core.html
+/// [`Cx`]: struct.Cx.html
 /// [`Stakker`]: struct.Stakker.html
-pub struct Stakker<A: 'static> {
-    pub(crate) core: Core<A>,
-	pub(crate) app: A,
+pub struct Core<A: 'static> {
+    now: Instant,
+    idle_queue: VecDeque<Box<dyn FnOnce(&mut A, &mut Core<A>) + 'static>>,
+    pub(crate) timers: Timers<A>,
+    systime: SystemTime,
 }
 
-impl<A> Stakker<A> {
-    /// Construct a [`Stakker`] instance.  Whether more than one
-    /// instance can be created in each process or thread depends on
-    /// the [Cargo features](index.html#cargo-features) enabled.
-    ///
-    /// [`Stakker`]: struct.Stakker.html
-    pub fn new(now: Instant, f: impl FnOnce(&mut Core<A>) -> A) -> Self {
-		let mut core = Core::new(now);
-
-		let app = f(&mut core);
-
+impl<A> Core<A> {
+    pub fn new(now: Instant, systime: SystemTime) -> Self {
         Self {
-            core,
-			app,
+            now,
+            idle_queue: VecDeque::new(),
+            timers: Timers::new(now),
+            systime,
         }
-    }
-
-	pub fn split(&mut self) -> (&mut A, &mut Core<A>) {
-		(&mut self.app, &mut self.core)
-	}
-
-    /// Return the next timer expiry time, or None
-    pub fn next_expiry(&mut self) -> Option<Instant> {
-        self.core.timers.next_expiry()
     }
 
     /// Return how long we need to wait for the next timer, or None if
     /// there are no timers to wait for
-    pub fn next_wait(&mut self, now: Instant) -> Option<Duration> {
-        self.core
-            .timers
-            .next_expiry()
-            .map(|t| t.saturating_duration_since(now))
-    }
-
-    /// Return how long to wait for the next I/O poll.  If there are
-    /// idle items queued (`idle_pending` is true), return 0 seconds,
-    /// which allows the caller to quickly check for more I/O and then
-    /// run the idle queue if there is nothing to do.  If there is a
-    /// timer active, return the time to wait for that timer, limited
-    /// by `maxdur`.  If there is nothing to wait for, just return
-    /// `maxdur`.
-    pub fn next_wait_max(
-        &mut self,
-        now: Instant,
-        maxdur: Duration,
-        idle_pending: bool,
-    ) -> Duration {
-        if idle_pending {
-            Duration::from_secs(0)
+    pub fn next_wait(&mut self, idle_pending: bool) -> Option<Duration> {
+		if idle_pending {
+           Some(Duration::from_secs(0))
         } else {
-            self.core
-                .timers
-                .next_expiry()
-                .map(|t| t.saturating_duration_since(now).min(maxdur))
-                .unwrap_or(maxdur)
-        }
+			self.timers
+				.next_expiry()
+				.map(|t| t.saturating_duration_since(self.now))
+		}
     }
 
     /// Move time forward, expire any timers onto the main
@@ -94,72 +56,28 @@ impl<A> Stakker<A> {
     /// to real time) if necessary.
     ///
     /// [`Deferrer`]: struct.Deferrer.html
-    pub fn run(&mut self, now: Instant, idle: bool) -> bool {
+    pub fn run(&mut self, app: &mut A, idle: bool) -> bool {
         if idle {
             if let Some(cb) = self.idle_queue.pop_front() {
-                cb(&mut self.app, &mut self.core);
+                cb(app, self);
             }
         }
 
-        if now > self.core.now {
-            self.core.now = now;
-			Timers::advance(self, now);
-        }
+		Timers::advance(self, app, self.now);
 
-		!self.core.idle_queue.is_empty()
+		!self.idle_queue.is_empty()
     }
 
-    /// Set the current `SystemTime`, for use in a virtual time main
-    /// loop.  If `None` is passed, then `core.systime()` just calls
-    /// `SystemTime::now()`.  Otherwise `core.systime()` returns the
-    /// provided `SystemTime` instead.
-    #[inline]
-    pub fn set_systime(&mut self, systime: Option<SystemTime>) {
-        self.core.systime = systime;
-    }
-}
+	pub fn update_time(&mut self) -> Duration {
+		let now = Instant::now();
 
-impl<A> Deref for Stakker<A> {
-    type Target = Core<A>;
-
-    fn deref(&self) -> &Core<A> {
-        &self.core
-    }
-}
-
-impl<A> DerefMut for Stakker<A> {
-    fn deref_mut(&mut self) -> &mut Core<A> {
-        &mut self.core
-    }
-}
-
-/// Core operations available from both [`Stakker`] and [`Cx`] objects
-///
-/// Both [`Stakker`] and [`Cx`] references auto-dereference to a
-/// [`Core`] reference, so typically either of those can be used
-/// wherever a [`Core`] reference is required.
-///
-/// [`Core`]: struct.Core.html
-/// [`Cx`]: struct.Cx.html
-/// [`Stakker`]: struct.Stakker.html
-pub struct Core<A: 'static> {
-    now: Instant,
-    idle_queue: VecDeque<Box<dyn FnOnce(&mut A, &mut Core<A>) + 'static>>,
-    pub(crate) timers: Timers<A>,
-    systime: Option<SystemTime>,
-    start_instant: Instant,
-}
-
-impl<A> Core<A> {
-    pub(crate) fn new(now: Instant) -> Self {
-        Self {
-            now,
-            idle_queue: VecDeque::new(),
-            timers: Timers::new(now),
-            systime: None,
-            start_instant: now,
-        }
-    }
+		if let Some(elapsed) = now.checked_duration_since(self.now) {
+			self.now = now;
+			elapsed
+		} else {
+			Duration::ZERO
+		}
+	}
 
     /// Our view of the current time.  Actors should use this in
     /// preference to `Instant::now()` for speed and in order to work
@@ -182,18 +100,14 @@ impl<A> Core<A> {
     /// [`Stakker::set_systime`]: struct.Stakker.html#method.set_systime
     #[inline]
     pub fn systime(&self) -> SystemTime {
-        if let Some(time) = self.systime {
-            time
-        } else {
-            SystemTime::now()
-        }
+        self.systime
     }
 
     /// Get the `Instant` which was passed to `Stakker::new` when this
     /// runtime was started.
     #[inline]
     pub fn start_instant(&self) -> Instant {
-        self.start_instant
+        self.timers.t0
     }
 
     /// Defer an operation to be executed when this process next
