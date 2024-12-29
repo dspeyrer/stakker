@@ -471,10 +471,7 @@
 // output go via a Fwd
 
 pub use core::{Core, Stakker};
-pub use deferrer::Deferrer;
 pub use timers::{FixedTimerKey, MaxTimerKey};
 
 mod core;
-mod deferrer;
-mod queue;
 mod timers;

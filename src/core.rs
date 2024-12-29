@@ -1,8 +1,6 @@
-use crate::queue::FnOnceQueue;
 use crate::timers::Timers;
-use crate::{Deferrer, FixedTimerKey, MaxTimerKey};
+use crate::{FixedTimerKey, MaxTimerKey};
 use std::collections::VecDeque;
-use std::mem;
 use std::ops::{Deref, DerefMut};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -20,8 +18,6 @@ use std::time::{Duration, Instant, SystemTime};
 pub struct Stakker<A: 'static> {
     pub(crate) core: Core<A>,
 	pub(crate) app: A,
-    alt_queue: Option<FnOnceQueue<Stakker<A>>>,
-    recreate_queues_time: Instant,
 }
 
 impl<A> Stakker<A> {
@@ -31,7 +27,6 @@ impl<A> Stakker<A> {
     ///
     /// [`Stakker`]: struct.Stakker.html
     pub fn new(now: Instant, f: impl FnOnce(&mut Core<A>) -> A) -> Self {
-        FnOnceQueue::<Self>::sanity_check();
 		let mut core = Core::new(now);
 
 		let app = f(&mut core);
@@ -39,10 +34,12 @@ impl<A> Stakker<A> {
         Self {
             core,
 			app,
-            alt_queue: Some(FnOnceQueue::new()),
-            recreate_queues_time: now + Duration::from_secs(60),
         }
     }
+
+	pub fn split(&mut self) -> (&mut A, &mut Core<A>) {
+		(&mut self.app, &mut self.core)
+	}
 
     /// Return the next timer expiry time, or None
     pub fn next_expiry(&mut self) -> Option<Instant> {
@@ -104,44 +101,12 @@ impl<A> Stakker<A> {
             }
         }
 
-        // Swap between normal and alt queues in an attempt to keep
-        // using the same memory, which should be more cache-
-        // efficient.  However if there has been a big burst of
-        // activity, the queues might have grown huge.  So
-        // periodically force the queues to be recreated.
-        //
-        // It's necessary to swap out queues before executing them,
-        // because whilst executing, more items may be added to any of
-        // them.  (Also the borrow checker complains.)
-
-        // Run main queue and timers
-        let mut alt_main =
-            (self.alt_queue.take()).expect("Previous run call must have panicked");
-        self.core.deferrer.swap_queue(&mut alt_main);
         if now > self.core.now {
             self.core.now = now;
-            self.core.timers.advance(now, &mut alt_main);
-        }
-        alt_main.execute(self);
-
-        // Keep running main and lazy queues until exhaustion
-        loop {
-            self.core.deferrer.swap_queue(&mut alt_main);
-            if alt_main.is_empty() {
-				break;
-            }
-			alt_main.execute(self);
-        }
-        self.alt_queue = Some(alt_main);
-
-        // Recreate the queues?  They will all be empty at this point.
-        if now > self.recreate_queues_time {
-            self.alt_queue = Some(FnOnceQueue::new());
-            self.core.deferrer.set_queue(FnOnceQueue::new());
-            self.recreate_queues_time = now + Duration::from_secs(60);
+			Timers::advance(self, now);
         }
 
-        !self.core.idle_queue.is_empty()
+		!self.core.idle_queue.is_empty()
     }
 
     /// Set the current `SystemTime`, for use in a virtual time main
@@ -168,27 +133,6 @@ impl<A> DerefMut for Stakker<A> {
     }
 }
 
-impl<A> Drop for Stakker<A> {
-    fn drop(&mut self) {
-        // The defer queue may contain items that have circular
-        // references back to the defer queue via a Deferrer, which
-        // means they never get freed.  In addition when an actor
-        // referenced from the queue is dropped, it may queue a
-        // handler, which in turn holds a circular reference.  So
-        // special handling is required to avoid leaking memory on
-        // Stakker termination.  Limit this to 99 attempts just to
-        // avoid the possibility of an infinite loop.
-        for _ in 0..99 {
-            let mut alt_main = FnOnceQueue::new();
-            self.core.deferrer.swap_queue(&mut alt_main);
-            if alt_main.is_empty() {
-                break;
-            }
-            drop(alt_main);
-        }
-    }
-}
-
 /// Core operations available from both [`Stakker`] and [`Cx`] objects
 ///
 /// Both [`Stakker`] and [`Cx`] references auto-dereference to a
@@ -200,27 +144,16 @@ impl<A> Drop for Stakker<A> {
 /// [`Stakker`]: struct.Stakker.html
 pub struct Core<A: 'static> {
     now: Instant,
-    pub(crate) deferrer: Deferrer<A>,
     idle_queue: VecDeque<Box<dyn FnOnce(&mut A, &mut Core<A>) + 'static>>,
-    timers: Timers<Stakker<A>>,
+    pub(crate) timers: Timers<A>,
     systime: Option<SystemTime>,
     start_instant: Instant,
 }
 
 impl<A> Core<A> {
     pub(crate) fn new(now: Instant) -> Self {
-        let deferrer = Deferrer::new();
-        // Intentionally drop any queued items belonging to a previous
-        // Stakker.  This is to align the behaviour between the three
-        // Deferrer implementations, to avoid dependence on any one
-        // behaviour.  (With the 'inline' Deferrer, each Stakker has
-        // its own Deferrer queue, but the other two use a global or
-        // thread-local which may have data from a previous Stakker.)
-        deferrer.set_queue(FnOnceQueue::new());
-
         Self {
             now,
-            deferrer,
             idle_queue: VecDeque::new(),
             timers: Timers::new(now),
             systime: None,
@@ -288,7 +221,7 @@ impl<A> Core<A> {
         dur: Duration,
         f: impl FnOnce(&mut A, &mut Core<A>) + 'static,
     ) -> FixedTimerKey {
-        self.timers.add(self.now + dur, Box::new(|s| f(&mut s.app, &mut s.core)))
+        self.timers.add(self.now + dur, Box::new(f))
     }
 
     /// Add a fixed timer that expires at the given time.  Returns a
@@ -302,7 +235,7 @@ impl<A> Core<A> {
         expiry: Instant,
         f: impl FnOnce(&mut A, &mut Core<A>) + 'static,
     ) -> FixedTimerKey {
-        self.timers.add(expiry, Box::new(|s| f(&mut s.app, &mut s.core)))
+        self.timers.add(expiry, Box::new(f))
     }
 
     /// Delete a fixed timer.  Returns `true` on success, `false` if
@@ -331,7 +264,7 @@ impl<A> Core<A> {
         expiry: Instant,
         f: impl FnOnce(&mut A, &mut Core<A>) + 'static,
     ) -> MaxTimerKey {
-        self.timers.add_max(expiry, Box::new(|s| f(&mut s.app, &mut s.core)))
+        self.timers.add_max(expiry, Box::new(f))
     }
 
     /// Update a "Max" timer with a new expiry time.  It will be used
@@ -380,15 +313,4 @@ impl<A> Core<A> {
             *key = self.timer_max_add(expiry, f);
         }
 	}
-
-	/// Get a new [`Deferrer`] instance which can be used to defer
-    /// calls to the main queue from contexts in the same thread which
-    /// don't have access to [`Core`], for example drop handlers.
-    ///
-    /// [`Core`]: struct.Core.html
-    /// [`Deferrer`]: struct.Deferrer.html
-    pub fn deferrer(&self) -> Deferrer<A> {
-        assert!(mem::size_of::<usize>() >= mem::size_of::<Deferrer<A>>());
-        self.deferrer.clone()
-    }
 }
