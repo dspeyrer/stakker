@@ -15,9 +15,9 @@ mod timers;
 /// [`Core`]: struct.Core.html
 /// [`Cx`]: struct.Cx.html
 /// [`Stakker`]: struct.Stakker.html
-pub struct Core<A: 'static> {
+pub struct Core<A> {
     now: Instant,
-    idle_queue: VecDeque<Box<dyn FnOnce(&mut A, &mut Core<A>) + 'static>>,
+    idle_queue: VecDeque<Box<dyn FnOnce(&mut A, &mut Core<A>)>>,
     timers: Timers<A>,
     systime: SystemTime,
 }

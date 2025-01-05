@@ -190,10 +190,10 @@ struct VarSlot {
     item: VarItem,
 }
 
-pub(crate) type BoxedFnOnce<A> = Box<dyn FnOnce(&mut A, &mut Core<A>) + 'static>;
+pub(crate) type BoxedFnOnce<A> = Box<dyn FnOnce(&mut A, &mut Core<A>)>;
 
 // Timers
-pub(crate) struct Timers<A: 'static> {
+pub(crate) struct Timers<A> {
     // Base time against which all other times are measured
     pub t0: Instant,
     // The last `now` value we were given, relative to `t0`.  All
@@ -209,7 +209,7 @@ pub(crate) struct Timers<A: 'static> {
     seq: u32,
 }
 
-impl<S: 'static> Timers<S> {
+impl<S> Timers<S> {
     pub(crate) fn new(now: Instant) -> Self {
         Self {
             t0: now,
