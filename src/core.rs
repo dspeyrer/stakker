@@ -31,13 +31,13 @@ impl<A> Core<A> {
 
     /// Return how long we need to wait for the next timer, or None if
     /// there are no timers to wait for
-    pub fn next_wait(&mut self, idle_pending: bool) -> Option<Duration> {
-		if idle_pending {
-           Some(Duration::from_secs(0))
-        } else {
+    pub fn next_wait(&mut self) -> Option<Duration> {
+		if self.idle_queue.is_empty() {
 			self.timers
 				.next_expiry()
 				.map(|t| t.saturating_duration_since(self.now))
+        } else {
+			Some(Duration::from_secs(0))
 		}
     }
 
@@ -56,7 +56,7 @@ impl<A> Core<A> {
     /// to real time) if necessary.
     ///
     /// [`Deferrer`]: struct.Deferrer.html
-    pub fn run(&mut self, app: &mut A, idle: bool) -> bool {
+    pub fn run(&mut self, app: &mut A, idle: bool) {
         if idle {
             if let Some(cb) = self.idle_queue.pop_front() {
                 cb(app, self);
@@ -64,8 +64,6 @@ impl<A> Core<A> {
         }
 
 		Timers::advance(self, app, self.now);
-
-		!self.idle_queue.is_empty()
     }
 
 	pub fn update_time(&mut self) -> Duration {
